@@ -1,0 +1,28 @@
+{
+  "name": "in-app-chat",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A support chat for a website's own Node.js backend",
+  "main": "server/dist/addChat.js",
+  "types": "server/dist/addChat.d.ts",
+  "files": [
+    "server/dist",
+    "widget/dist",
+    "SETUP.md"
+  ],
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "build": "npm --prefix widget run build && npm --prefix server run build",
+    "prepare": "npm --prefix server ci && npm --prefix widget ci && npm run build"
+  },
+  "dependencies": {
+    "cors": "^2.8.6",
+    "express": "^4.22.3",
+    "jsonwebtoken": "^9.0.3",
+    "mongoose": "^9.14.1",
+    "socket.io": "^4.8.4",
+    "zod": "^4.6.7"
+  }
+}

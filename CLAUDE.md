@@ -1,6 +1,8 @@
 # In-App Chat Plugin
 
-A multi-tenant chat service. A "site" is one client website. **Keeping sites apart is the most
+A multi-tenant chat service. A "site" is one client website. Teams of the organization install
+it in their own Express backend with `addChat` and give it their own database, see SETUP.md. It can also run as
+a separate server for several sites (`Dockerfile`, server/STANDALONE.md). **Keeping sites apart is the most
 important property of this code.** `server/` is the chat service, `widget/` the chat box customers see
 on a website and the inbox for its support agents (see the step table in README.md).
 
@@ -17,6 +19,7 @@ Tests and the demo start their own temporary MongoDB. Never point them at a real
 | `identity/` | Turns a token into an `Identity`. New token schemes implement `IdentityVerifier` |
 | `data/` | Models and repositories. Everything goes through `siteData(siteId)` |
 | `live/` | Rooms and events (`SiteChannel`), presence, rate limits |
+| `embed/` | `addChat`: the website's options, its users (`getUser`) and tokens for one process |
 | `cli/` | The `npm run sites` tool |
 | `services/` | The rules. Every function takes a `SiteContext` |
 | `http/`, `socket/` | Thin edges: check the input, call a service |
@@ -33,10 +36,13 @@ Tests and the demo start their own temporary MongoDB. Never point them at a real
    does not catch what a handler throws, so one bad payload could stop the whole server.
 6. Another site's conversation gets the same `NOT_FOUND` as one that does not exist.
 7. A new feature needs a test in `test/e2e/siteSeparation.test.ts` that tries it from another site.
-
-8. Every way in goes through `services/signIn.ts`, which checks the token and the website address.
-9. The site is the one that owns the key that verified the token. Ignore any site named in a claim.
-10. Never log or store a secret or a token in the open. `create-key` shows a secret once.
+8. The database also belongs to the website. Every collection name starts with `in_app_chat_`, and nothing
+   else in there is touched (`test/data/database.test.ts`).
+9. Every way in goes through `services/signIn.ts`, which checks the token and the website address.
+10. The site is the one that owns the key that verified the token. Ignore any site named in a claim.
+11. With `addChat` the chat is a guest in somebody's process. It uses its own Mongoose (`data/mongo.ts`), never
+    stops the process or its HTTP server, and answers only under its own path.
+12. Never log or store a secret or a token in the open. `create-key` shows a secret once.
 
 `test/data/siteScopePlugin.test.ts` checks rules 2 and 3.
 

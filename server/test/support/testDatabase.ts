@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import mongoose from 'mongoose';
+import { mongo } from '../../src/data/mongo';
 import { inject } from 'vitest';
 import { connectDatabase, disconnectDatabase } from '../../src/data/database';
 
@@ -9,6 +9,6 @@ export async function openTestDatabase(): Promise<void> {
 }
 
 export async function closeTestDatabase(): Promise<void> {
-  await mongoose.connection.dropDatabase();
+  await mongo.connection.dropDatabase();
   await disconnectDatabase();
 }

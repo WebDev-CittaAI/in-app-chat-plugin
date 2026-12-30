@@ -21,6 +21,9 @@ function toChatError(err: unknown): unknown {
   return isClientError ? new ChatError('INVALID', 'Invalid request') : err;
 }
 
+/** A ChatError was thrown on purpose, so its details are no news. Everything else is a bug. */
+const isUnexpected = (err: unknown): boolean => toWireError(toChatError(err)).code === 'SERVER_ERROR' && !(err instanceof ChatError);
+
 export const notFound: RequestHandler = (_req, _res, next) => next(new ChatError('NOT_FOUND', 'Not found'));
 
 /** Every error ends here as JSON: no hanging request, no HTML page, no internal details. */
@@ -28,7 +31,7 @@ export const jsonErrorHandler: ErrorRequestHandler = (err, req, res, next) => {
   if (res.headersSent) return next(err);
   const error = toWireError(toChatError(err));
   const status = STATUS[error.code];
-  if (status === SERVER_ERROR) console.error(`[http] ${req.method} ${req.path}`, err);
+  if (isUnexpected(err)) console.error(`[http] ${req.method} ${req.path}`, err);
   if (error.retryAfterMs !== undefined) {
     res.setHeader('Retry-After', String(Math.ceil(error.retryAfterMs / MS_PER_SECOND)));
   }

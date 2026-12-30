@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import jwt from 'jsonwebtoken';
-import mongoose from 'mongoose';
+import { mongo } from '../../src/data/mongo';
 import type { Socket } from 'socket.io-client';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { signChatToken, type SiteKey } from '../../demo/websiteBackend';
@@ -78,7 +78,7 @@ describe('a token signed by a website backend', () => {
 
   it("is refused when another site's stored secret was copied onto its key in the database", async () => {
     const victim = await createSiteKey(chat.box, chat.sites.b.id);
-    const keys = mongoose.connection.collection('site_keys');
+    const keys = mongo.connection.collection('in_app_chat_site_keys');
     const mine = await keys.findOne({ keyId: keyA.keyId });
     await keys.updateOne({ keyId: victim.keyId }, { $set: { sealedSecret: mine!.sealedSecret } });
     const reply = await inbox(forge({}, { header: { kid: victim.keyId } }));
@@ -220,7 +220,7 @@ describe('website addresses', () => {
 describe('secrets', () => {
   it('are at least 32 bytes and encrypted in the database', async () => {
     expect(Buffer.from(keyA.secret, 'base64url').length).toBeGreaterThanOrEqual(32);
-    const stored = JSON.stringify(await mongoose.connection.collection('site_keys').find().toArray());
+    const stored = JSON.stringify(await mongo.connection.collection('in_app_chat_site_keys').find().toArray());
     expect(stored).toContain(keyA.keyId);
     for (const { secret } of [keyA, keyB]) {
       expect(stored).not.toContain(secret);
@@ -232,10 +232,10 @@ describe('secrets', () => {
     const spies = (['log', 'info', 'warn', 'error', 'debug'] as const).map((level) => vi.spyOn(console, level));
     const key = await createSiteKey(chat.box, chat.sites.a.id);
     const token = signChatToken(user(), key);
-    await mongoose.connection.collection('site_keys').updateOne({ keyId: key.keyId }, { $set: { sealedSecret: 'v1.a.b.c' } });
+    await mongo.connection.collection('in_app_chat_site_keys').updateOne({ keyId: key.keyId }, { $set: { sealedSecret: 'v1.a.b.c' } });
     const broken = await inbox(token);
     expect((await connectLive(token)).result).toBe('SERVER_ERROR');
-    await mongoose.connection.collection('site_keys').deleteOne({ keyId: key.keyId });
+    await mongo.connection.collection('in_app_chat_site_keys').deleteOne({ keyId: key.keyId });
     await inbox(forge({ aud: 'x' }));
 
     const logs = spies.flatMap((spy) => spy.mock.calls).flat().map((v) => (v instanceof Error ? v.stack : JSON.stringify(v))).join('\n');

@@ -1,7 +1,8 @@
-import { Schema, Types, model } from 'mongoose';
+import { Schema, Types } from 'mongoose';
 import { MAX_NAME_LENGTH, MAX_SUBJECT_LENGTH, MAX_USER_ID_LENGTH } from '../config/limits';
 import { ROLES, type Role } from '../identity/roles';
 import { siteScopePlugin } from './siteScopePlugin';
+import { mongo } from './mongo';
 
 export type Participant = {
   userId: string;
@@ -48,7 +49,7 @@ const ConversationSchema = new Schema<ConversationRecord>(
     isWaiting: { type: Boolean, required: true },
     lastActivityAt: { type: Date, required: true },
   },
-  { timestamps: true, collection: 'conversations' },
+  { timestamps: true, collection: 'in_app_chat_conversations' },
 );
 
 ConversationSchema.plugin(siteScopePlugin);
@@ -66,4 +67,4 @@ ConversationSchema.index(
   { unique: true, partialFilterExpression: { clientConversationId: { $type: 'string' } } },
 );
 
-export const ConversationModel = model<ConversationRecord>('Conversation', ConversationSchema);
+export const ConversationModel = mongo.model<ConversationRecord>('Conversation', ConversationSchema);

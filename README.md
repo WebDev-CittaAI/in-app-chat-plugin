@@ -1,12 +1,18 @@
 # In-App Chat Plugin
 
-One shared chat service that any website in our organization can add with a small script.
-Each client website is a **site**, and sites never see each other's data.
+A support chat that any website in our organization can install in its own Node.js backend. It runs in their
+server and keeps its data in their database:
+
+```js
+addChat({ app, server, mongoUrl: process.env.MONGODB_URL, getUser: (req) => req.user });
+```
+
+Inside the code a website is a **site**, and sites never see each other's data.
 
 ## What works now
 
-The chat server, real sign-in for each website, the chat box for customers, and the inbox for support
-agents. Websites are added with a command (`npm run sites`).
+The chat box for customers, the inbox for support agents, and the server behind them. Live messages, unread
+counts and "Read" ticks work, and messages survive a lost connection.
 
 **To use the chat in your project, follow [SETUP.md](SETUP.md).**
 
@@ -17,7 +23,7 @@ agents. Websites are added with a command (`npm run sites`).
 | 3 | Chat widget for websites | Built |
 | 4 | Inbox for support agents | Built |
 | 5 | Setup guide and demo site | Built |
-| 6 | Deploy | Not started |
+| 6 | `addChat`: install it inside a website's own backend | Built |
 | 7 | Calls, file sharing, several servers | Later |
 
 ## Try it
@@ -67,6 +73,7 @@ anyone sign in as anyone, so the server refuses to start with them unless `NODE_
 
 ## More
 
-- [SETUP.md](SETUP.md): run the server and add the chat to a website
+- [SETUP.md](SETUP.md): add the chat to a website
+- [server/STANDALONE.md](server/STANDALONE.md): run it as a separate server, for backends that are not Node.js
 - [server/API.md](server/API.md): requests and live events
 - [CLAUDE.md](CLAUDE.md): how the code is organised, and its rules
