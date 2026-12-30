@@ -66,7 +66,7 @@ describe('source code rules', () => {
   const filesMatching = (pattern: RegExp) => files.filter((f) => pattern.test(readFileSync(path.join(src, f), 'utf8')));
 
   it('only the data folder uses the models as values', () => {
-    const users = filesMatching(/\b(Message|Conversation|Site)Model\b/);
+    const users = filesMatching(/\b(Message|Conversation|Site|SiteKey)Model\b/);
     expect(users.length).toBeGreaterThan(0);
     expect(users.filter((f) => !f.startsWith('data/'))).toEqual([]);
   });
