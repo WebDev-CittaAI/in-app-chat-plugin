@@ -1,14 +1,15 @@
 import { siteData, type SiteData } from '../data/siteData';
-import type { Identity, IdentityVerifier } from '../identity/identity';
+import type { Identity } from '../identity/identity';
 import type { PresenceState, PresenceTracker } from '../live/presence';
 import type { ConsumeResult, RateLimiter, RateRuleName } from '../live/rateLimiter';
 import { SiteChannel, type ChatServer } from '../live/siteChannel';
+import type { SignInRules } from './signIn';
 import { ChatError } from '../utils/chatError';
 
 /** What the whole process shares. Nothing here is limited to a site. */
 export type Runtime = {
   io: ChatServer;
-  verifier: IdentityVerifier;
+  signInRules: SignInRules;
   presence: PresenceTracker;
   rateLimiter: RateLimiter;
 };

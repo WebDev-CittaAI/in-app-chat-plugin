@@ -13,16 +13,30 @@ export type Identity = {
   name: string | null;
   /** When the token stops being valid, in seconds since 1970. */
   expiresAt: number;
+  /** The site key that signed the token. Null for development tokens. */
+  keyId: string | null;
+  /** The website addresses this site's tokens may be used from. */
+  allowedOrigins: readonly string[];
 };
 
 /**
  * Turns a token into an identity. This is the one place that knows how tokens work, so another
- * token scheme (such as one key per site) is another implementation of this interface.
+ * token scheme is another implementation of this interface.
  */
 export type IdentityVerifier = {
   /** Null when the token is invalid, expired, or for a site that is unknown or switched off. */
   verify(token: string): Promise<Identity | null>;
 };
 
-/** Used when no token scheme is configured: nobody can sign in. */
-export const rejectEveryone: IdentityVerifier = { verify: async () => null };
+/** Accepts whatever any of these accept. */
+export function anyOf(verifiers: IdentityVerifier[]): IdentityVerifier {
+  return {
+    async verify(token) {
+      for (const verifier of verifiers) {
+        const identity = await verifier.verify(token);
+        if (identity) return identity;
+      }
+      return null;
+    },
+  };
+}

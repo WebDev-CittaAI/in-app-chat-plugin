@@ -3,8 +3,9 @@ import { startChatServer } from './chatServer';
 import { loadConfig } from './config/env';
 import { connectDatabase, disconnectDatabase } from './data/database';
 import { setUpDevAuth } from './devAuth';
-import { rejectEveryone } from './identity/identity';
+import { anyOf } from './identity/identity';
 import { createShutdown } from './shutdown';
+import { setUpSiteTokens } from './siteTokensSetup';
 
 // One failed background task must not end everybody's chat, so it is logged. After an uncaught
 // exception the process can't be trusted, so it stops and the host starts it again.
@@ -19,9 +20,9 @@ async function main(): Promise<void> {
   await connectDatabase(config.mongoUrl);
   const devAuth = config.devAuthSecret ? await setUpDevAuth(config.devAuthSecret) : null;
   if (devAuth) console.warn('[start] DEVELOPMENT tokens are ON: anyone who can reach this server can sign in');
-  else console.warn('[start] No sign-in method is set up yet, so every request will be refused');
+  const siteTokens = await setUpSiteTokens(config.masterKey);
 
-  const verifier = devAuth?.verifier ?? rejectEveryone;
+  const verifier = anyOf([siteTokens, devAuth?.verifier].filter((v) => v != null));
   const server = await startChatServer({ config, verifier, addRoutes: devAuth?.addRoutes });
   console.log(`[start] chat server ready at ${server.url}`);
 

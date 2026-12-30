@@ -18,13 +18,6 @@ describe('basics', () => {
     expect(headers.get('strict-transport-security')).toBeNull();
   });
 
-  it('lets only listed browser origins read replies', async () => {
-    const originFor = async (Origin: string) =>
-      (await fetch(`${chat.url}/health`, { headers: { Origin } })).headers.get('access-control-allow-origin');
-    expect(await originFor('http://allowed.test')).toBe('http://allowed.test');
-    expect(await originFor('http://evil.test')).toBeNull();
-  });
-
   it('refuses a missing or invalid token', async () => {
     for (const token of [undefined, 'garbage']) {
       const reply = await callHttp(`${chat.url}/v1/conversations`, { method: 'GET', token });

@@ -1,14 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { loadConfig } from '../../src/config/env';
+import { loadConfig, loadToolConfig } from '../../src/config/env';
 
 const SECRET = 'x'.repeat(32);
-const base = { MONGODB_URL: 'mongodb://127.0.0.1:1/x' };
+const MASTER_KEY = Buffer.from(Array.from({ length: 32 }, (_, i) => i * 7)).toString('hex');
+const base = { MONGODB_URL: 'mongodb://127.0.0.1:1/x', SITE_KEYS_MASTER_KEY: MASTER_KEY };
 const devAuth = { ...base, ENABLE_DEV_AUTH: 'true', DEV_AUTH_SECRET: SECRET };
 
 describe('loadConfig', () => {
-  it('has safe defaults: dev auth off, no browser origins', () => {
+  it('has safe defaults: dev auth off, no localhost addresses', () => {
     expect(loadConfig(base)).toEqual({
-      port: 4100, host: '0.0.0.0', mongoUrl: base.MONGODB_URL, clientOrigins: [], isProduction: false, devAuthSecret: null,
+      port: 4100, host: '0.0.0.0', mongoUrl: base.MONGODB_URL, isProduction: false,
+      allowLocalOrigins: false, masterKey: Buffer.from(MASTER_KEY, 'hex'), devAuthSecret: null,
     });
   });
 
@@ -21,9 +23,26 @@ describe('loadConfig', () => {
     expect(() => loadConfig({ ...base, PORT: 'abc' })).toThrow('PORT');
   });
 
-  it('reads origins separated by commas', () => {
-    expect(loadConfig({ ...base, CLIENT_ORIGINS: 'https://a.test, https://b.test,' }).clientOrigins)
-      .toEqual(['https://a.test', 'https://b.test']);
+  it.each([undefined, '', '  '])('refuses to start with no master key (%o)', (SITE_KEYS_MASTER_KEY) => {
+    expect(() => loadConfig({ ...base, SITE_KEYS_MASTER_KEY })).toThrow('SITE_KEYS_MASTER_KEY is not set');
+  });
+
+  it.each([['too short', 'ab'.repeat(16)], ['not hex', 'z'.repeat(64)], ['all zeros', '0'.repeat(64)], ['a pattern', '0123456789abcdef'.repeat(4)]])(
+    'refuses a weak master key (%s), without repeating it', (_label, weak) => {
+      const start = () => loadConfig({ ...devAuth, NODE_ENV: 'development', SITE_KEYS_MASTER_KEY: weak });
+      expect(start).toThrow('SITE_KEYS_MASTER_KEY');
+      expect(start).not.toThrow(weak);
+    });
+
+  it('needs no master key in development with dev auth', () => {
+    const config = loadConfig({ ...devAuth, NODE_ENV: 'development', SITE_KEYS_MASTER_KEY: '' });
+    expect(config).toMatchObject({ masterKey: null, allowLocalOrigins: true });
+  });
+
+  it('lets the command-line tool run without a master key, and never allows localhost in production', () => {
+    const { MONGODB_URL } = base;
+    expect(loadToolConfig({ MONGODB_URL, NODE_ENV: 'production' }))
+      .toEqual({ mongoUrl: MONGODB_URL, masterKey: null, allowLocalOrigins: false });
   });
 
   it.each(['production', 'Production', 'prod', 'staging', '', undefined])(

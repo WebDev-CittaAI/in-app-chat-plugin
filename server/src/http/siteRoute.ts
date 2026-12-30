@@ -1,6 +1,6 @@
 import type { Request, RequestHandler, Response } from 'express';
 import { createSiteContext, type Runtime, type SiteContext } from '../services/siteContext';
-import { ChatError } from '../utils/chatError';
+import { signIn } from '../services/signIn';
 
 const BEARER = /^Bearer (\S+)$/i;
 
@@ -8,9 +8,8 @@ type SiteHandler = (ctx: SiteContext, req: Request, res: Response) => Promise<vo
 
 async function authenticate(runtime: Runtime, req: Request): Promise<SiteContext> {
   const token = BEARER.exec(req.headers.authorization ?? '')?.[1];
-  const identity = token ? await runtime.verifier.verify(token) : null;
-  if (!identity) throw new ChatError('UNAUTHORIZED', 'Sign in again');
-  return createSiteContext(runtime, identity);
+  const { origin } = req.headers;
+  return createSiteContext(runtime, await signIn(runtime.signInRules, { token, origin }));
 }
 
 /**

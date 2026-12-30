@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { SiteModel } from '../../src/data/siteModel';
 import { ensureSite, type Site } from '../../src/data/siteRepository';
 import { createDevTokens, DevUserSchema, type DevUser } from '../../src/identity/devTokens';
-import { rejectEveryone } from '../../src/identity/identity';
+import { anyOf } from '../../src/identity/identity';
 import { closeTestDatabase, openTestDatabase } from '../support/testDatabase';
 
 const SECRET = 'test-only-secret-test-only-secret';
@@ -20,7 +20,7 @@ afterAll(closeTestDatabase);
 describe('dev tokens', () => {
   it('turn back into the same person on the right site', async () => {
     expect(await tokens.verify(tokens.issue(user))).toEqual({
-      siteId: site.id, userId: 'u1', role: 'member', name: 'Asha', expiresAt: expect.any(Number),
+      siteId: site.id, userId: 'u1', role: 'member', name: 'Asha', expiresAt: expect.any(Number), keyId: null, allowedOrigins: [],
     });
   });
 
@@ -63,5 +63,5 @@ describe('dev tokens', () => {
 });
 
 it('with no sign-in method set up, nobody gets in', async () => {
-  expect(await rejectEveryone.verify(tokens.issue(user))).toBeNull();
+  expect(await anyOf([]).verify(tokens.issue(user))).toBeNull();
 });
