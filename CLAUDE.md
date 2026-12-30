@@ -5,7 +5,7 @@ important property of this code.** Only `server/` exists so far (see the step ta
 
 ## Commands (in `server/`)
 
-`npm run demo` · `npm test` · `npm run test:coverage` · `npm run typecheck` · `npm run build`
+`npm run demo` · `npm run sites` (sites and keys) · `npm test` · `npm run test:coverage` · `npm run typecheck` · `npm run build`
 
 Tests and the demo start their own temporary MongoDB. Never point them at a real one.
 
@@ -16,20 +16,26 @@ Tests and the demo start their own temporary MongoDB. Never point them at a real
 | `identity/` | Turns a token into an `Identity`. New token schemes implement `IdentityVerifier` |
 | `data/` | Models and repositories. Everything goes through `siteData(siteId)` |
 | `live/` | Rooms and events (`SiteChannel`), presence, rate limits |
+| `cli/` | The `npm run sites` tool |
 | `services/` | The rules. Every function takes a `SiteContext` |
 | `http/`, `socket/` | Thin edges: check the input, call a service |
 
 ## Rules
 
 1. The site and the user come only from the verified token, never from a body, query or payload.
-2. Only `data/` may use the Mongoose models. A query without a `siteId` throws (`siteScopePlugin`).
-   Every index starts with `siteId`.
+2. Only `data/` may use the Mongoose models. For conversations and messages, a query without a `siteId`
+   throws (`siteScopePlugin`) and every index starts with `siteId`. Sites and keys are the exception:
+   they are what tells us the site.
 3. Only `live/siteChannel.ts` builds room names or sends to rooms.
 4. Anything kept in memory per person uses `personKey`, never the user id alone.
 5. Listen to client events only through `onEvent`. It checks the payload and catches errors. Socket.IO
    does not catch what a handler throws, so one bad payload could stop the whole server.
 6. Another site's conversation gets the same `NOT_FOUND` as one that does not exist.
 7. A new feature needs a test in `test/e2e/siteSeparation.test.ts` that tries it from another site.
+
+8. Every way in goes through `services/signIn.ts`, which checks the token and the website address.
+9. The site is the one that owns the key that verified the token. Ignore any site named in a claim.
+10. Never log or store a secret or a token in the open. `create-key` shows a secret once.
 
 `test/data/siteScopePlugin.test.ts` checks rules 2 and 3.
 
@@ -38,5 +44,10 @@ Tests and the demo start their own temporary MongoDB. Never point them at a real
 - User ids must be unique within a site across all roles. If a site has a customer "5" and an agent
   "5", they count as one person.
 - Presence and rate limits live in memory, so run one server only until they move to Redis.
-- Switching a site off blocks new sign-ins. Open connections end when their token runs out.
+- Keys and sites are read from the database on every sign-in, because the command-line tool changes them
+  from another process. Open connections are checked every 30 seconds (`socket/closeSwitchedOff.ts`).
+  If the database is down they stay open, at most until their token ends.
+- Changing a site's addresses affects new requests, connections and renewed tokens, not open connections.
+- CORS allows every address on purpose; `signIn` does the real check (see `chatServer.ts`).
+- The master key can't be replaced yet without making new site keys.
 - Socket.IO's connection state recovery is off on purpose (see `chatServer.ts`).

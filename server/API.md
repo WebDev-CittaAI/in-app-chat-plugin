@@ -1,6 +1,36 @@
 # Chat server API
 
-Every request needs `Authorization: Bearer <token>`. The token says which site and person it is.
+Every request needs `Authorization: Bearer <token>`.
+
+## Tokens
+
+A website's own backend signs them (example in the [README](../README.md#connect-a-website)). A token is
+a JWT signed with HS256:
+
+| Part | Value |
+|---|---|
+| Header `kid` | The key id |
+| `sub` | The user's id, as text, at most 128 characters |
+| `role` | `member`, `agent` or `admin` |
+| `name` | Optional, at most 120 characters |
+| `aud` | `in-app-chat` |
+| `iat`, `exp` | Required, at most 15 minutes apart |
+
+The site is the one that owns the key. Any site named inside the token is ignored.
+
+## Website addresses
+
+The browser's `Origin` header must be exactly one of the site's allowed addresses. Otherwise the answer
+is `FORBIDDEN`. This covers HTTP, live connections (also direct WebSocket) and `refresh-token`.
+
+| Case | What happens |
+|---|---|
+| CORS preflight (`OPTIONS`) | Always answered. It has no token, so the site is not known yet. The real request is checked |
+| No `Origin` header, such as a backend | Allowed, but a valid token is still needed |
+| `http://localhost` | Only in development |
+
+## Answers
+
 
 - Success: `{ "data": ..., "meta": ... }`
 - Failure: `{ "error": { "code": "...", "message": "..." } }`
@@ -9,7 +39,7 @@ Every request needs `Authorization: Bearer <token>`. The token says which site a
 |---|---|---|
 | `INVALID` | 400 | No, fix the input |
 | `UNAUTHORIZED` | 401 | After getting a new token |
-| `FORBIDDEN` | 403 | No |
+| `FORBIDDEN` | 403 | No. Also used for a website address that is not allowed |
 | `NOT_FOUND` | 404 | No. Also used for other sites' conversations |
 | `CONFLICT` | 409 | No |
 | `RATE_LIMITED` | 429 | Yes, after `Retry-After` (sockets: `retryAfterMs`) |
@@ -68,6 +98,9 @@ You receive: `new-message`, `message-delivered`, `message-read`, `conversation-r
 `user-presence`, `conversation-created`, `participant-joined`, `auth-expired`.
 
 An agent who joins as a participant over HTTP must send `join-conversation` again before `typing`.
+
+`auth-expired` comes just before the server closes a connection: the token ran out, or its key or site
+was switched off. Send `refresh-token` with a new token before the old one ends to stay connected.
 
 ## After losing the connection
 
