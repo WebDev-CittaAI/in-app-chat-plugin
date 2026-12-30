@@ -2,7 +2,7 @@
 
 A multi-tenant chat service. A "site" is one client website. **Keeping sites apart is the most
 important property of this code.** `server/` is the chat service, `widget/` the chat box customers see
-on a website (see the step table in README.md).
+on a website and the inbox for its support agents (see the step table in README.md).
 
 ## Commands (in `server/`)
 
@@ -40,22 +40,27 @@ Tests and the demo start their own temporary MongoDB. Never point them at a real
 
 `test/data/siteScopePlugin.test.ts` checks rules 2 and 3.
 
-## The widget (`widget/src`)
+## The widget and the inbox (`widget/src`)
 
 Commands in `widget/`: `npm run build` · `npm test` · `npm run test:coverage` · `npm run typecheck`
 
 | Folder | Job |
 |---|---|
-| `chat/` | Tokens, connection, messages. Knows nothing about the screen. `ChatSession` ties it together |
-| `view/` | Everything on screen, in a shadow root |
+| `chat/` | Tokens, connection, messages. Knows nothing about the screen. `ChatSession` is one customer's chat |
+| `view/` | Everything on screen, in a shadow root. Partly shared with the inbox |
+| `inbox/` | The agent inbox: `InboxSession` (the list and the threads) and its views |
 
-1. It runs on other people's websites. Never use `innerHTML` or inline `style="..."` attributes: text goes
+1. They run on other people's websites. Never use `innerHTML` or inline `style="..."` attributes: text goes
    in through `el()`, styles through `styles.ts`. Websites with a strict CSP must work.
 2. Everything on screen belongs to one person. If the token is for somebody else, start from empty
    (`TokenSource`). Tokens stay in memory only.
 3. A message keeps its `clientMessageId` on every try, so it is never stored twice.
-4. The server serves `widget/dist/widget.js`, which is not in git: build it when deploying.
-5. `server/test/browser/widget.test.ts` tries it in a real browser, on a separate strict website.
+4. The server serves `widget/dist/widget.js` and `inbox.js`, which are not in git: build them when deploying.
+5. `server/test/browser/` tries both in a real browser, on a separate strict website.
+6. The widget takes only role `member`, the inbox only `agent` and `admin` (`TokenSource`).
+7. An agent who only looks at a chat never marks it as read. They join first.
+8. Live events can be faster than answers that are on their way. Nobody ever leaves a conversation, so
+   `latestPeople` keeps the longer list.
 
 ## Good to know
 

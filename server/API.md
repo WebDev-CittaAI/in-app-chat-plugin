@@ -58,16 +58,20 @@ is `FORBIDDEN`. This covers HTTP, live connections (also direct WebSocket) and `
 
 | Request | What it does |
 |---|---|
-| `GET /v1/conversations?limit=&cursor=` | Inbox, newest activity first, with last message and unread count |
+| `GET /v1/conversations?limit=&cursor=&filter=` | Inbox, newest activity first, with last message and unread count |
+| `GET /v1/conversations/:id` | One conversation, as it looks in the inbox |
 | `POST /v1/conversations` | Member starts one. Optional `subject` and `clientConversationId` |
 | `POST /v1/conversations/:id/participants` | The signed-in agent or admin joins |
 | `GET /v1/conversations/:id/messages?limit=&before=&after=` | Messages, oldest first |
 | `PUT /v1/conversations/:id/read` | Marks everything so far as read |
-| `GET /widget.js` | The chat box for websites, no token needed |
+| `GET /widget.js`, `GET /inbox.js` | The chat box and the agent inbox for websites, no token needed |
 | `GET /health` | Health check, no token needed |
 | `POST /dev/tokens` | Development only. Body: `site`, `userId`, `role`, `name` |
 
 `before` and `after` take a message id. `limit` is 1 to 100, 50 if left out.
+
+`filter` is for staff: `waiting` (no agent has joined yet) or `mine` (the ones you joined). Without it you
+get all of the site's conversations. Members always get only their own.
 
 ## Live connection (Socket.IO)
 
@@ -97,6 +101,9 @@ You send:
 
 You receive: `new-message`, `message-delivered`, `message-read`, `conversation-read`, `user-typing`,
 `user-presence`, `conversation-created`, `participant-joined`, `auth-expired`.
+
+Agents and admins receive `new-message`, `conversation-created` and `participant-joined` for every
+conversation of their site.
 
 An agent who joins as a participant over HTTP must send `join-conversation` again before `typing`.
 
