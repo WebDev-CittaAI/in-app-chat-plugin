@@ -4,7 +4,7 @@ import { deliverWaitingMessages } from '../services/receipts';
 import { signIn } from '../services/signIn';
 import { createSiteContext, type Runtime } from '../services/siteContext';
 import { isStaff } from '../identity/roles';
-import { toWireError } from '../utils/chatError';
+import { ChatError, toWireError } from '../utils/chatError';
 import { registerConversationHandlers, registerMessageHandlers } from './chatHandlers';
 import { sessionOf, setSession } from './session';
 import { registerSessionHandlers } from './sessionHandlers';
@@ -17,7 +17,7 @@ export function registerSockets(runtime: Runtime): void {
       () => next(),
       (err) => {
         const error = toWireError(err);
-        if (error.code === 'SERVER_ERROR') console.error('[ws] could not check a token', err);
+        if (error.code === 'SERVER_ERROR' && !(err instanceof ChatError)) console.error('[ws] could not check a token', err);
         next(Object.assign(new Error(error.message), { data: error }));
       },
     );

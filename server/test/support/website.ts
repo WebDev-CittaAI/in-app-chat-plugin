@@ -12,7 +12,7 @@ const LOUD_STYLES = `
 
 /**
  * A client website of its own: another address than the chat server, its own sign-in, and strict
- * security rules (CSP) that allow only what SETUP.md asks for.
+ * security rules (CSP) that allow only what STANDALONE.md asks for.
  */
 export class Website {
   /** Who is signed in here. Null for nobody. */
