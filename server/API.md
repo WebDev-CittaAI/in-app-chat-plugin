@@ -63,6 +63,7 @@ is `FORBIDDEN`. This covers HTTP, live connections (also direct WebSocket) and `
 | `POST /v1/conversations/:id/participants` | The signed-in agent or admin joins |
 | `GET /v1/conversations/:id/messages?limit=&before=&after=` | Messages, oldest first |
 | `PUT /v1/conversations/:id/read` | Marks everything so far as read |
+| `GET /widget.js` | The chat box for websites, no token needed |
 | `GET /health` | Health check, no token needed |
 | `POST /dev/tokens` | Development only. Body: `site`, `userId`, `role`, `name` |
 
