@@ -2,7 +2,7 @@ import jwt from 'jsonwebtoken';
 
 /**
  * What a client website adds to its own backend. It has no code in common with the chat server:
- * this is the same recipe as in the README.
+ * this is the same recipe as in SETUP.md.
  */
 export type SiteKey = { keyId: string; secret: string };
 export type WebsiteUser = { id: string | number; role: 'member' | 'agent' | 'admin'; name: string };

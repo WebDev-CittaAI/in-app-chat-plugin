@@ -4,7 +4,7 @@ Every request needs `Authorization: Bearer <token>`.
 
 ## Tokens
 
-A website's own backend signs them (example in the [README](../README.md#connect-a-website)). A token is
+A website's own backend signs them (example in [SETUP.md](../SETUP.md#part-2-add-the-chat-to-your-website)). A token is
 a JWT signed with HS256:
 
 | Part | Value |
