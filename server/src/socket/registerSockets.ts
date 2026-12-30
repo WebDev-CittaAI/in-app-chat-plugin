@@ -1,13 +1,13 @@
 import type { ChatServer, ChatSocket } from '../live/siteChannel';
 import { announcePresence } from '../services/announcePresence';
 import { deliverWaitingMessages } from '../services/receipts';
-import { createSiteContext, type Runtime, type SiteContext } from '../services/siteContext';
+import { signIn } from '../services/signIn';
+import { createSiteContext, type Runtime } from '../services/siteContext';
 import { isStaff } from '../identity/roles';
-import { ChatError, toWireError } from '../utils/chatError';
+import { toWireError } from '../utils/chatError';
 import { registerConversationHandlers, registerMessageHandlers } from './chatHandlers';
+import { sessionOf, setSession } from './session';
 import { registerSessionHandlers } from './sessionHandlers';
-
-type SocketData = { ctx?: SiteContext };
 
 /** Checks the token before the connection is accepted. The refusal's code is in `err.data`. */
 export function registerSockets(runtime: Runtime): void {
@@ -27,21 +27,23 @@ export function registerSockets(runtime: Runtime): void {
 
 async function admit(runtime: Runtime, socket: ChatSocket): Promise<void> {
   const token: unknown = socket.handshake.auth.token;
-  const identity = typeof token === 'string' ? await runtime.verifier.verify(token) : null;
-  if (!identity) throw new ChatError('UNAUTHORIZED', 'Sign in again');
+  // Browsers send their address with a direct WebSocket too. CORS does not cover those, this does.
+  const { origin } = socket.handshake.headers;
+  const identity = await signIn(runtime.signInRules, { token: typeof token === 'string' ? token : undefined, origin });
   const ctx = createSiteContext(runtime, identity);
   ctx.limit('connect');
-  (socket.data as SocketData).ctx = ctx;
+  setSession(socket, { ctx, current: identity });
 }
 
 function connect(runtime: Runtime, socket: ChatSocket): void {
-  const { ctx } = socket.data as SocketData;
-  if (!ctx) return void socket.disconnect(true);
+  const session = sessionOf(socket);
+  if (!session) return void socket.disconnect(true);
+  const { ctx } = session;
   const { me } = ctx;
   const connection = { socket, ctx };
 
   // Listeners first and without waiting, so nothing the client sends early is lost.
-  registerSessionHandlers(connection, runtime.verifier);
+  registerSessionHandlers(connection, session, runtime.signInRules);
   registerConversationHandlers(connection);
   registerMessageHandlers(connection);
   inBackground('join rooms', ctx.channel.joinPersonal(socket, { userId: me.userId, isStaff: isStaff(me.role) }));

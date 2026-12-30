@@ -5,8 +5,8 @@ import { createDevTokens, type DevTokens } from './identity/devTokens';
 
 /** Two sites, so site separation can be tried by hand. */
 const DEMO_SITES = [
-  { slug: 'demo-shop', name: 'Demo Shop' },
-  { slug: 'demo-clinic', name: 'Demo Clinic' },
+  { slug: 'demo-shop', name: 'Demo Shop', allowedOrigins: ['http://localhost:5173'] },
+  { slug: 'demo-clinic', name: 'Demo Clinic', allowedOrigins: ['http://localhost:5174'] },
 ];
 
 export type DevAuth = { verifier: DevTokens; addRoutes(app: Express): void };

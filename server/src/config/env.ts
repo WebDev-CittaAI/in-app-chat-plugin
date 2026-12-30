@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { parseMasterKey } from '../identity/secretBox';
 
 const DEFAULT_PORT = 4100;
 const MAX_PORT = 65_535;
@@ -12,8 +13,11 @@ export type AppConfig = {
   /** Address to listen on. With dev auth on, only this computer can connect by default. */
   host: string;
   mongoUrl: string;
-  clientOrigins: string[];
   isProduction: boolean;
+  /** Whether sites may list http://localhost addresses. Never in production. */
+  allowLocalOrigins: boolean;
+  /** Encrypts the site secrets. Null only in development with dev auth instead. */
+  masterKey: Buffer | null;
   /** Null unless the development token issuer was explicitly switched on. */
   devAuthSecret: string | null;
 };
@@ -23,7 +27,7 @@ const EnvSchema = z.object({
   PORT: z.coerce.number().int().min(0).max(MAX_PORT).default(DEFAULT_PORT),
   HOST: z.string().trim().min(1).optional(),
   MONGODB_URL: z.string().trim().min(1, 'MONGODB_URL is not set'),
-  CLIENT_ORIGINS: z.string().default(''),
+  SITE_KEYS_MASTER_KEY: z.string().trim().optional(),
   ENABLE_DEV_AUTH: z.string().optional(),
   DEV_AUTH_SECRET: z.string().optional(),
 });
@@ -44,19 +48,38 @@ function readDevAuthSecret(env: z.output<typeof EnvSchema>): string | null {
   return env.DEV_AUTH_SECRET;
 }
 
-export function loadConfig(source: NodeJS.ProcessEnv = process.env): AppConfig {
+/** Empty counts as missing: `.env` files often have the name with nothing after it. */
+const readMasterKey = (env: z.output<typeof EnvSchema>): Buffer | null =>
+  env.SITE_KEYS_MASTER_KEY ? parseMasterKey(env.SITE_KEYS_MASTER_KEY) : null;
+
+function parseEnv(source: NodeJS.ProcessEnv): z.output<typeof EnvSchema> {
   const parsed = EnvSchema.safeParse(source);
-  if (!parsed.success) {
-    throw new Error(parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; '));
-  }
-  const env = parsed.data;
+  if (parsed.success) return parsed.data;
+  throw new Error(parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; '));
+}
+
+/** What the command-line tool needs. */
+export function loadToolConfig(source: NodeJS.ProcessEnv = process.env) {
+  const env = parseEnv(source);
+  return {
+    mongoUrl: env.MONGODB_URL,
+    masterKey: readMasterKey(env),
+    allowLocalOrigins: DEV_ENVIRONMENTS.includes(env.NODE_ENV),
+  };
+}
+
+export function loadConfig(source: NodeJS.ProcessEnv = process.env): AppConfig {
+  const env = parseEnv(source);
   const devAuthSecret = readDevAuthSecret(env);
+  const masterKey = readMasterKey(env);
+  if (!masterKey && !devAuthSecret) throw new Error('SITE_KEYS_MASTER_KEY is not set, so no website could sign in');
   return {
     port: env.PORT,
     host: env.HOST ?? (devAuthSecret ? LOOPBACK : ALL_INTERFACES),
     mongoUrl: env.MONGODB_URL,
-    clientOrigins: env.CLIENT_ORIGINS.split(',').map((o) => o.trim()).filter(Boolean),
     isProduction: /^prod(uction)?$/.test(env.NODE_ENV),
+    allowLocalOrigins: DEV_ENVIRONMENTS.includes(env.NODE_ENV),
+    masterKey,
     devAuthSecret,
   };
 }

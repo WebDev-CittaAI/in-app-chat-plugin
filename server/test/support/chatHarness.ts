@@ -1,9 +1,12 @@
 import { randomBytes } from 'node:crypto';
 import { io, type Socket } from 'socket.io-client';
 import { startChatServer, type RunningChatServer } from '../../src/chatServer';
-import { ensureSite } from '../../src/data/siteRepository';
+import { createSite, type Site } from '../../src/data/siteRepository';
 import { devRoutes } from '../../src/http/devRoutes';
 import { createDevTokens, type DevUser } from '../../src/identity/devTokens';
+import { anyOf } from '../../src/identity/identity';
+import { createSecretBox } from '../../src/identity/secretBox';
+import { createSiteTokens } from '../../src/identity/siteTokens';
 import type { WireError } from '../../src/utils/chatError';
 import { closeTestDatabase, openTestDatabase } from './testDatabase';
 
@@ -55,13 +58,14 @@ export class TestUser {
   }
 }
 
-type HttpCall = { method: string; token?: string; body?: unknown };
+type HttpCall = { method: string; token?: string; body?: unknown; origin?: string };
 
-export async function callHttp(url: string, { method, token, body }: HttpCall): Promise<HttpReply> {
+export async function callHttp(url: string, { method, token, body, origin }: HttpCall): Promise<HttpReply> {
   const response = await fetch(url, {
     method,
     headers: {
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...(origin ? { Origin: origin } : {}),
       ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
     },
     body: body === undefined ? undefined : JSON.stringify(body),
@@ -69,7 +73,7 @@ export async function callHttp(url: string, { method, token, body }: HttpCall): 
   return { status: response.status, headers: response.headers, body: await response.json() };
 }
 
-function connected(socket: Socket): Promise<void> {
+export function connected(socket: Socket): Promise<void> {
   return new Promise((resolve, reject) => {
     socket.once('connect', resolve);
     socket.once('connect_error', reject);
@@ -79,6 +83,8 @@ function connected(socket: Socket): Promise<void> {
 /** The real server on a free port, with two sites and a throwaway database. */
 export class ChatHarness {
   readonly tokens = createDevTokens(randomBytes(32).toString('hex'));
+  readonly box = createSecretBox(randomBytes(32));
+  readonly sites = {} as Record<'a' | 'b', Site>;
   private server!: RunningChatServer;
   private readonly users: TestUser[] = [];
 
@@ -88,11 +94,12 @@ export class ChatHarness {
 
   async start(): Promise<void> {
     await openTestDatabase();
-    await ensureSite({ slug: 'site-a', name: 'Site A' });
-    await ensureSite({ slug: 'site-b', name: 'Site B' });
+    this.sites.a = await createSite({ slug: 'site-a', name: 'Site A', allowedOrigins: ['https://a.test'] });
+    this.sites.b = await createSite({ slug: 'site-b', name: 'Site B', allowedOrigins: ['https://b.test'] });
     this.server = await startChatServer({
-      config: { port: 0, host: '127.0.0.1', clientOrigins: ['http://allowed.test'], isProduction: false },
-      verifier: this.tokens,
+      config: { port: 0, host: '127.0.0.1', allowLocalOrigins: true, isProduction: false },
+      verifier: anyOf([createSiteTokens(this.box), this.tokens]),
+      recheckEveryMs: 50,
       addRoutes: (app) => void app.use('/dev', devRoutes(this.tokens)),
     });
   }
@@ -107,8 +114,10 @@ export class ChatHarness {
     for (const { socket } of this.users.splice(0)) socket.disconnect();
   }
 
-  open(token: unknown): Socket {
-    return io(this.url, { auth: { token }, transports: ['websocket'], reconnection: false, forceNew: true });
+  open(token: unknown, options: { origin?: string; transport?: 'websocket' | 'polling' } = {}): Socket {
+    const { origin, transport = 'websocket' } = options;
+    const extraHeaders = origin ? { Origin: origin } : undefined;
+    return io(this.url, { auth: { token }, transports: [transport], extraHeaders, reconnection: false, forceNew: true });
   }
 
   /** `connect('site-a', 'member', '42')` signs in member "42" of site A and connects them. */

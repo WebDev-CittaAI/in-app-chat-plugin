@@ -1,10 +1,12 @@
 import { spawn } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
 import path from 'node:path';
 import { describe, expect, inject, it } from 'vitest';
 
 /** Starts the server the way a host would, as its own process with its own settings. */
 const root = path.resolve(__dirname, '../..');
+const SITE_KEYS_MASTER_KEY = randomBytes(32).toString('hex');
 const DEV_AUTH = { ENABLE_DEV_AUTH: 'true', DEV_AUTH_SECRET: 'x'.repeat(32) };
 
 function start(env: Record<string, string>) {
@@ -35,8 +37,14 @@ describe('the server process', () => {
     expect(server.output()).toContain('ENABLE_DEV_AUTH=true is only allowed');
   });
 
+  it('refuses to start without a master key', async () => {
+    const server = start({ ...database('process-no-key'), NODE_ENV: 'production' });
+    expect(await server.exited).toBe(1);
+    expect(server.output()).toContain('SITE_KEYS_MASTER_KEY is not set');
+  });
+
   it('in production has no dev route, lets nobody in, and stops cleanly', async () => {
-    const server = start({ ...database('process-production'), NODE_ENV: 'production' });
+    const server = start({ ...database('process-production'), NODE_ENV: 'production', SITE_KEYS_MASTER_KEY });
     const url = await server.ready();
     expect((await fetch(`${url}/dev/tokens`, { method: 'POST' })).status).toBe(404);
     expect((await fetch(`${url}/v1/conversations`, { headers: { Authorization: 'Bearer x' } })).status).toBe(401);

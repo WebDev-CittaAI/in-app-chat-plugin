@@ -1,7 +1,9 @@
-import type { Identity, IdentityVerifier } from '../identity/identity';
+import type { Identity } from '../identity/identity';
+import { signIn, type SignInRules } from '../services/signIn';
 import { ChatError } from '../utils/chatError';
 import { RefreshTokenSchema } from '../utils/schemas';
 import { onEvent, type Connection } from './onEvent';
+import { endSession, type Session } from './session';
 import { SessionExpiry } from './sessionExpiry';
 
 const isSamePerson = (a: Identity, b: Identity): boolean =>
@@ -11,19 +13,21 @@ const isSamePerson = (a: Identity, b: Identity): boolean =>
  * Ends the connection when its token runs out, unless the client sends a newer one first. A new
  * token can only extend this session: it can't change the site, the person or their role.
  */
-export function registerSessionHandlers(connection: Connection, verifier: IdentityVerifier): void {
+export function registerSessionHandlers(connection: Connection, session: Session, rules: SignInRules): void {
   const { socket, ctx } = connection;
-  const expiry = new SessionExpiry(ctx.me.expiresAt, () => {
-    socket.emit('auth-expired', { message: 'Your session has ended. Sign in again' });
-    socket.disconnect(true);
-  });
+  const expiry = new SessionExpiry(ctx.me.expiresAt, () => endSession(socket));
   socket.on('disconnect', () => expiry.stop());
 
   onEvent(connection, { name: 'refresh-token', rule: 'refreshToken', schema: RefreshTokenSchema }, async ({ token }) => {
-    const next = await verifier.verify(token);
-    if (!next || !isSamePerson(next, ctx.me)) throw new ChatError('UNAUTHORIZED', 'Invalid token');
-    // An older token must not shorten the session, and a closed socket must not get a new timer.
-    if (socket.connected && next.expiresAt > expiry.current) expiry.extend(next.expiresAt);
+    const next = await signIn(rules, { token, origin: socket.handshake.headers.origin });
+    if (!isSamePerson(next, ctx.me)) throw new ChatError('UNAUTHORIZED', 'Invalid token');
+    // An older token must not shorten the session, but one from another key is always taken: the
+    // site may be about to switch the old key off. A closed socket must not get a new timer.
+    const isBetter = next.expiresAt > expiry.current || next.keyId !== session.current.keyId;
+    if (socket.connected && isBetter) {
+      session.current = next;
+      expiry.extend(next.expiresAt);
+    }
     return { expiresAt: expiry.current };
   });
 }

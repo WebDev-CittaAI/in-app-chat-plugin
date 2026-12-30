@@ -42,19 +42,19 @@
 
 <script src="/socket.io/socket.io.js"></script>
 <script>
-const REFRESH_EARLY_MS = 60_000;
+const NEW_TOKEN_EVERY_MS = 9 * 60_000; // the tokens last 10 minutes
 const TYPING_PAUSE_MS = 1500;
 
-const getToken = async (user) => {
-  const response = await fetch('/dev/tokens', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(user),
-  });
-  return (await response.json()).data;
+/** Asks the website's own backend, which signs the token with its secret. */
+const getToken = async (person) => {
+  const response = await fetch(`/demo/tokens/${person}`, { method: 'POST' });
+  return (await response.json()).data.token;
 };
 
 class Person {
-  constructor(title, user) {
-    this.user = user;
+  constructor(title, { name, userId }) {
+    this.name = name;
+    this.userId = userId;
     const panel = document.getElementById('person').content.cloneNode(true).firstElementChild;
     const find = (selector) => panel.querySelector(selector);
     this.status = find('.status'); this.list = find('ol'); this.typing = find('.typing');
@@ -80,12 +80,11 @@ class Person {
     this.socket.on('connect', () => this.conversationId && this.open(this.conversationId));
   }
 
-  /** Dev tokens last 15 minutes. Get a new one before that, on the same connection. */
+  /** Get a new token before the old one runs out, and keep the same connection. */
   async newToken() {
-    const { token, expiresInSeconds } = await getToken(this.user);
-    this.token = token;
-    this.socket?.emit('refresh-token', { token });
-    setTimeout(() => this.newToken(), expiresInSeconds * 1000 - REFRESH_EARLY_MS);
+    this.token = await getToken(this.name);
+    this.socket?.emit('refresh-token', { token: this.token });
+    setTimeout(() => this.newToken(), NEW_TOKEN_EVERY_MS);
   }
 
   async api(method, path) {
@@ -130,7 +129,7 @@ class Person {
 
   show(message) {
     if (this.messages.has(message.id)) return this.update(message.id, message);
-    const isMine = message.senderId === this.user.userId;
+    const isMine = message.senderId === this.userId;
     const item = document.createElement('li');
     item.className = isMine ? 'mine' : '';
     const tick = document.createElement('small');
@@ -157,9 +156,9 @@ class Person {
   }
 }
 
-const asha = new Person('Asha, customer of Demo Shop', { site: 'demo-shop', userId: 'asha', role: 'member', name: 'Asha' });
-const ravi = new Person('Ravi, agent of Demo Shop', { site: 'demo-shop', userId: 'ravi', role: 'agent', name: 'Ravi' });
-const outsider = new Person('Agent of Demo Clinic (another website)', { site: 'demo-clinic', userId: 'ravi', role: 'agent', name: 'Outsider' });
+const asha = new Person('Asha, customer of Demo Shop', { name: 'asha', userId: 'asha' });
+const ravi = new Person('Ravi, agent of Demo Shop', { name: 'ravi', userId: 'ravi' });
+const outsider = new Person('Agent of Demo Clinic (another website)', { name: 'outsider', userId: 'ravi' });
 
 (async () => {
   await Promise.all([asha, ravi, outsider].map((person) => person.connect()));
