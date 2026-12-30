@@ -1,6 +1,6 @@
 {
   "name": "in-app-chat",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "description": "A support chat for a website's own Node.js backend",
   "main": "server/dist/addChat.js",

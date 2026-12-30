@@ -12,8 +12,11 @@ export type AddChatOptions<R = any> = {
   app: WebsiteApp;
   /** The HTTP server the app runs on: `http.createServer(app)`, or what `app.listen()` returns. */
   server: HttpServer | HttpsServer;
-  /** The website's own MongoDB. The chat only uses collections that start with `in_app_chat_`. */
-  mongoUrl: string;
+  /**
+   * The website's own MongoDB. The chat only uses collections that start with `in_app_chat_`.
+   * `undefined` is allowed here only so that `process.env.X` fits: it stops the start with a clear message.
+   */
+  mongoUrl: string | undefined;
   /** Who is signed in, from the website's own login. Null for nobody. */
   getUser: GetUser<R>;
   /** Where the chat lives on the website. "/chat" if left out. */
