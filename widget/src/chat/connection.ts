@@ -33,7 +33,9 @@ export class Connection {
   private renewTimer?: ReturnType<typeof setTimeout>;
 
   constructor(private readonly options: Options) {
-    this.socket = io(options.serverUrl, {
+    const { origin, pathname } = new URL(options.serverUrl);
+    this.socket = io(origin, {
+      path: `${pathname.replace(/\/$/, '')}/socket.io`,
       auth: (send) => send({ token: this.token }),
       autoConnect: false,
       reconnection: false,

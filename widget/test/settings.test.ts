@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { optionsFromScript, readSettings } from '../src/settings';
+import { folderOf, optionsFromScript, readSettings } from '../src/settings';
 
 afterEach(() => vi.unstubAllGlobals());
 const SERVER = 'https://chat.test';
@@ -28,10 +28,21 @@ it.each<[number, unknown, string | null]>([
   const fetch = vi.fn(async () => Response.json(body, { status }));
   vi.stubGlobal('fetch', fetch);
   expect(await readSettings({ tokenUrl: '/chat-token' }, SERVER).getToken()).toBe(expected);
-  expect(fetch).toHaveBeenCalledWith('/chat-token', expect.objectContaining({ method: 'POST', credentials: 'same-origin' }));
+  expect(fetch).toHaveBeenCalledWith('/chat-token', expect.objectContaining({ method: 'POST', credentials: 'include' }));
 });
 
 it('a broken website is not the same as nobody signed in', async () => {
   vi.stubGlobal('fetch', async () => new Response('', { status: 500 }));
   await expect(readSettings({ tokenUrl: '/t' }, SERVER).getToken()).rejects.toThrow('500');
+});
+
+it.each([
+  ['https://chat.test/widget.js', 'https://chat.test'],
+  ['https://shop.test/chat/widget.js?v=2', 'https://shop.test/chat'],
+])('finds the chat of the script %s', (script, folder) => {
+  expect(folderOf(script)).toBe(folder);
+});
+
+it.each(['https://chat.test', 'https://chat.test/', 'https://shop.test/chat', 'https://shop.test/chat/'])('takes %s as the server', (serverUrl) => {
+  expect(readSettings({ tokenUrl: '/t', serverUrl }, null).serverUrl).toBe(serverUrl.replace(/\/$/, ''));
 });

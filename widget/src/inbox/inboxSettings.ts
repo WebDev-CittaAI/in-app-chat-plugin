@@ -1,4 +1,4 @@
-import { readColor, readSource, type SourceOptions } from '../settings';
+import { folderOf, readColor, readSource, type SourceOptions } from '../settings';
 import type { GetToken } from '../chat/tokens';
 
 /** What a website can set. Everything except the way to get a token is optional. */
@@ -15,9 +15,9 @@ export type InboxSettings = { getToken: GetToken; serverUrl: string; color: stri
 const DEFAULT_HEIGHT = 'min(720px, 90vh)';
 
 export function readInboxSettings(options: InboxOptions, script: HTMLScriptElement | null): InboxSettings {
-  const scriptOrigin = script?.src ? new URL(script.src).origin : null;
+  const scriptFolder = script?.src ? folderOf(script.src) : null;
   const { color, height = DEFAULT_HEIGHT, target } = options;
-  return { ...readSource(options, scriptOrigin), color: readColor(color), height, place: placeIn(target, script) };
+  return { ...readSource(options, scriptFolder), color: readColor(color), height, place: placeIn(target, script) };
 }
 
 function placeIn(target: InboxOptions['target'], script: HTMLScriptElement | null): InboxSettings['place'] {

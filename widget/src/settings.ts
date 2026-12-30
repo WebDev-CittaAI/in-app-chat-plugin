@@ -31,10 +31,10 @@ const HEX_COLOR = /^#[0-9a-f]{6}$/i;
 const SIGNED_OUT_STATUSES = [401, 403];
 const NO_CONTENT = 204;
 
-export function readSettings(options: ChatOptions, scriptOrigin: string | null): Settings {
+export function readSettings(options: ChatOptions, scriptFolder: string | null): Settings {
   const { title, greeting, color, position } = options;
   return {
-    ...readSource(options, scriptOrigin),
+    ...readSource(options, scriptFolder),
     title: title || 'Chat with us',
     greeting: greeting || 'Hi! How can we help?',
     color: readColor(color),
@@ -42,13 +42,19 @@ export function readSettings(options: ChatOptions, scriptOrigin: string | null):
   };
 }
 
-export function readSource(options: SourceOptions, scriptOrigin: string | null): Source {
+export function readSource(options: SourceOptions, scriptFolder: string | null): Source {
   const { getToken, tokenUrl } = options;
-  const serverUrl = options.serverUrl ? new URL(options.serverUrl).origin : scriptOrigin;
+  const serverUrl = options.serverUrl ? folderOf(`${options.serverUrl}/`) : scriptFolder;
   if (!serverUrl) throw new Error('serverUrl is missing');
   if (!getToken && !tokenUrl) throw new Error('Set data-token-url on the script tag, or pass getToken');
   return { getToken: getToken ?? (() => fetchToken(tokenUrl!)), serverUrl };
 }
+
+/** "https://shop.test/chat/widget.js" gives "https://shop.test/chat": the chat may be in a folder. */
+export const folderOf = (url: string): string => {
+  const { origin, pathname } = new URL(url);
+  return origin + pathname.slice(0, pathname.lastIndexOf('/')).replace(/\/+$/, '');
+};
 
 export function readColor(color = DEFAULT_COLOR): string {
   if (HEX_COLOR.test(color)) return color;
@@ -64,7 +70,7 @@ export function optionsFromScript({ dataset }: HTMLScriptElement): ChatOptions |
 
 async function fetchToken(url: string): Promise<string | null> {
   const headers = { Accept: 'application/json' };
-  const response = await fetch(url, { method: 'POST', credentials: 'same-origin', cache: 'no-store', headers });
+  const response = await fetch(url, { method: 'POST', credentials: 'include', cache: 'no-store', headers });
   if (SIGNED_OUT_STATUSES.includes(response.status) || response.status === NO_CONTENT) return null;
   if (!response.ok) throw new Error(`The website answered ${response.status} instead of a chat token`);
   return ((await response.json()) as { token?: string | null }).token ?? null;

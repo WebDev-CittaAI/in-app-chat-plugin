@@ -8,12 +8,12 @@ type Running = { session: ChatSession; view: ChatView };
 export class Widget {
   private running: Running | null = null;
 
-  constructor(private readonly scriptOrigin: string | null) {}
+  constructor(private readonly scriptFolder: string | null) {}
 
   /** Shows the chat for whoever is signed in on the website. Starting again starts from empty. */
   start(options: ChatOptions): void {
     this.stop();
-    const settings = readSettings(options, this.scriptOrigin);
+    const settings = readSettings(options, this.scriptFolder);
     const session: ChatSession = new ChatSession({
       ...settings,
       onChange: () => view.update(),
