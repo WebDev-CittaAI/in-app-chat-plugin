@@ -1,4 +1,5 @@
-import { Schema, Types, model } from 'mongoose';
+import { Schema, Types } from 'mongoose';
+import { mongo } from './mongo';
 
 /**
  * A key a website's backend signs its users' tokens with. Not site-scoped like messages are: the
@@ -23,8 +24,8 @@ const SiteKeySchema = new Schema<SiteKeyRecord>(
     sealedSecret: { type: String, required: true, immutable: true },
     switchedOffAt: { type: Date, default: null },
   },
-  { timestamps: { createdAt: true, updatedAt: false }, collection: 'site_keys' },
+  { timestamps: { createdAt: true, updatedAt: false }, collection: 'in_app_chat_site_keys' },
 );
 SiteKeySchema.index({ siteId: 1, createdAt: 1 });
 
-export const SiteKeyModel = model<SiteKeyRecord>('SiteKey', SiteKeySchema);
+export const SiteKeyModel = mongo.model<SiteKeyRecord>('SiteKey', SiteKeySchema);

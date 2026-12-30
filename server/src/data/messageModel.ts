@@ -1,7 +1,8 @@
-import { Schema, Types, model } from 'mongoose';
+import { Schema, Types } from 'mongoose';
 import { MAX_MESSAGE_LENGTH, MAX_NAME_LENGTH, MAX_USER_ID_LENGTH } from '../config/limits';
 import { ROLES, type Role } from '../identity/roles';
 import { siteScopePlugin } from './siteScopePlugin';
+import { mongo } from './mongo';
 
 export type MessageRecord = {
   _id: Types.ObjectId;
@@ -30,7 +31,7 @@ const MessageSchema = new Schema<MessageRecord>(
     deliveredAt: { type: Date, default: null },
     readAt: { type: Date, default: null },
   },
-  { timestamps: { createdAt: true, updatedAt: false }, collection: 'messages' },
+  { timestamps: { createdAt: true, updatedAt: false }, collection: 'in_app_chat_messages' },
 );
 
 MessageSchema.plugin(siteScopePlugin);
@@ -45,4 +46,4 @@ MessageSchema.index(
   { unique: true, partialFilterExpression: { clientMessageId: { $type: 'string' } } },
 );
 
-export const MessageModel = model<MessageRecord>('Message', MessageSchema);
+export const MessageModel = mongo.model<MessageRecord>('Message', MessageSchema);
