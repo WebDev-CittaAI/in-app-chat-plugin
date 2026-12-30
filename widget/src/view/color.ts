@@ -1,4 +1,4 @@
-const WHITE = '#ffffff';
+export const WHITE = '#ffffff';
 const BLACK = '#000000';
 const CHANNEL_STARTS = [1, 3, 5];
 const CHANNEL_WEIGHTS = [0.2126, 0.7152, 0.0722];

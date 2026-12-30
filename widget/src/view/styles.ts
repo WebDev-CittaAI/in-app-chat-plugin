@@ -1,11 +1,5 @@
-/**
- * The widget lives in a shadow root, so the website's styles don't reach it and these don't reach
- * the website. Only the outer element can be styled from outside: that is why `:host` uses
- * `!important`. Sizes are in px because `rem` depends on the website.
- */
-export const STYLES = `
-:host { all: initial !important; direction: ltr !important; position: fixed !important; inset: auto !important; z-index: 2147483000 !important; }
-:host([hidden]) { display: none !important; }
+/** For the widget and the inbox. Sizes are in px because `rem` depends on the website. */
+export const SHARED_STYLES = `
 *, *::before, *::after { box-sizing: border-box; margin: 0; }
 [hidden] { display: none !important; }
 .root {
@@ -16,29 +10,6 @@ export const STYLES = `
 button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-
-.launcher {
-  position: fixed; bottom: calc(20px + env(safe-area-inset-bottom)); right: 20px;
-  display: grid; place-items: center; width: 58px; height: 58px; border-radius: 50%;
-  background: var(--accent); color: var(--on-accent); box-shadow: 0 16px 34px -14px rgba(4, 22, 47, .6), 0 2px 8px rgba(4, 22, 47, .18);
-  transition: transform .18s cubic-bezier(.22, .61, .36, 1);
-}
-.launcher:hover { transform: translateY(-2px); }
-.launcher:active { transform: scale(.96); }
-.launcher:focus-visible { outline-offset: 3px; }
-.badge {
-  position: absolute; top: -3px; right: -3px; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 11px;
-  background: #d92d20; color: #fff; border: 2px solid #fff; font-size: 11px; font-weight: 700; line-height: 18px; text-align: center;
-}
-
-.panel {
-  position: fixed; right: 20px; bottom: calc(92px + env(safe-area-inset-bottom)); display: flex; flex-direction: column;
-  width: 380px; max-width: calc(100vw - 40px); height: min(620px, calc(100dvh - 116px)); overflow: hidden;
-  background: #f8fafe; border: 1px solid var(--line); border-radius: 20px; box-shadow: 0 30px 60px -24px rgba(23, 26, 33, .38);
-  animation: rise .24s cubic-bezier(.22, .61, .36, 1);
-}
-.left .launcher, .left .panel { right: auto; left: 20px; }
-@keyframes rise { from { opacity: 0; transform: translateY(12px); } }
 
 .header { display: flex; align-items: center; gap: 12px; padding: 14px 14px 14px 18px; background: #fff; border-bottom: 1px solid var(--line); }
 .names { flex: 1; min-width: 0; }
@@ -51,8 +22,6 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 
 .scroll { flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: 14px 16px; }
 .scroll:focus-visible { outline-offset: -3px; }
-.greeting { display: grid; justify-items: center; gap: 12px; padding: 56px 24px 24px; text-align: center; color: var(--muted); overflow-wrap: anywhere; }
-.greeting span { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 16px; background: var(--accent); color: var(--on-accent); }
 .note { padding: 24px; text-align: center; color: var(--muted); }
 .older { display: block; margin: 0 auto 6px; padding: 8px 14px; border-radius: 999px; font-size: 12.5px; font-weight: 600; background: #fff; border: 1px solid var(--line); }
 .list { list-style: none; padding: 0; }
@@ -85,6 +54,42 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .send { display: grid; place-items: center; flex: none; width: 36px; height: 36px; border-radius: 50%; background: var(--accent); color: var(--on-accent); }
 .send[aria-disabled="true"] { background: #e9eff9; color: #7d869a; cursor: default; }
 
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+@media (forced-colors: active) { .send, .mine .bubble { border: 1px solid; } }
+`;
+
+/**
+ * Only for the widget. Websites can style the outer element from outside, and nothing else: that
+ * is why `:host` uses `!important`.
+ */
+export const WIDGET_STYLES = `
+:host { all: initial !important; direction: ltr !important; position: fixed !important; inset: auto !important; z-index: 2147483000 !important; }
+:host([hidden]) { display: none !important; }
+.launcher {
+  position: fixed; bottom: calc(20px + env(safe-area-inset-bottom)); right: 20px;
+  display: grid; place-items: center; width: 58px; height: 58px; border-radius: 50%;
+  background: var(--accent); color: var(--on-accent); box-shadow: 0 16px 34px -14px rgba(4, 22, 47, .6), 0 2px 8px rgba(4, 22, 47, .18);
+  transition: transform .18s cubic-bezier(.22, .61, .36, 1);
+}
+.launcher:hover { transform: translateY(-2px); }
+.launcher:active { transform: scale(.96); }
+.launcher:focus-visible { outline-offset: 3px; }
+.badge {
+  position: absolute; top: -3px; right: -3px; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 11px;
+  background: #d92d20; color: #fff; border: 2px solid #fff; font-size: 11px; font-weight: 700; line-height: 18px; text-align: center;
+}
+
+.panel {
+  position: fixed; right: 20px; bottom: calc(92px + env(safe-area-inset-bottom)); display: flex; flex-direction: column;
+  width: 380px; max-width: calc(100vw - 40px); height: min(620px, calc(100dvh - 116px)); overflow: hidden;
+  background: #f8fafe; border: 1px solid var(--line); border-radius: 20px; box-shadow: 0 30px 60px -24px rgba(23, 26, 33, .38);
+  animation: rise .24s cubic-bezier(.22, .61, .36, 1);
+}
+.left .launcher, .left .panel { right: auto; left: 20px; }
+@keyframes rise { from { opacity: 0; transform: translateY(12px); } }
+.greeting { display: grid; justify-items: center; gap: 12px; padding: 56px 24px 24px; text-align: center; color: var(--muted); overflow-wrap: anywhere; }
+.greeting span { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 16px; background: var(--accent); color: var(--on-accent); }
+
 @media (max-width: 480px), (max-height: 420px) {
   .root .panel {
     inset: var(--view-top, 0) 0 auto; width: 100%; max-width: none; height: var(--view-height, 100dvh);
@@ -93,14 +98,6 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
   .root.open .launcher { display: none; }
   .composer textarea { font-size: 16px; } /* smaller, and iPhones zoom the page when typing */
 }
-@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
-@media (forced-colors: active) { .launcher, .send, .mine .bubble { border: 1px solid; } }
+@media (forced-colors: active) { .launcher { border: 1px solid; } }
 @media print { .root { display: none; } }
 `;
-
-/** Constructed style sheets also work on websites whose security rules forbid inline styles. */
-export function addStyles(root: ShadowRoot): void {
-  const sheet = new CSSStyleSheet();
-  sheet.replaceSync(STYLES);
-  root.adoptedStyleSheets = [sheet];
-}

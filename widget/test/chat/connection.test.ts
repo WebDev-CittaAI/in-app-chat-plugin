@@ -23,7 +23,7 @@ afterEach(() => {
 function setup(getToken: () => Promise<string | null> = async () => fakeToken({ jti: Math.floor(Date.now()) })) {
   const states: string[] = [];
   const asked = vi.fn(getToken);
-  const tokens = new TokenSource(asked, vi.fn());
+  const tokens = new TokenSource({ getToken: asked, onUserChanged: vi.fn(), isFor: 'customers' });
   const connection = new Connection({ serverUrl: 'https://chat.test', tokens, onState: (state) => states.push(state) });
   return { connection, states, asked };
 }

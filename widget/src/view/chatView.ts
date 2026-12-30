@@ -1,19 +1,14 @@
 import type { ChatSession } from '../chat/chatSession';
 import type { Message } from '../chat/wire';
 import type { Settings } from '../settings';
-import { textColorOn } from './color';
 import { el, setText } from './dom';
 import { Launcher } from './launcher';
 import { Panel } from './panel';
-import { addStyles } from './styles';
+import { attachRoot } from './root';
+import { WIDGET_STYLES } from './styles';
 
 /** Opened chats stay open on the next page of the website, in this browser tab. */
 const OPEN_KEY = 'in-app-chat:open';
-/** On a dark color: a light blue "read" tick. On a light color: a dark one, and a dark focus line. */
-const DARK_BLUE = '#0a3f99';
-const LIGHT_BLUE = '#7ee9fb';
-const WHITE = '#ffffff';
-const KEY_EVENTS = ['keydown', 'keyup', 'keypress'];
 
 /** Everything on screen: the button, the chat window, and what screen readers announce. */
 export class ChatView {
@@ -33,16 +28,9 @@ export class ChatView {
     this.title = settings.title;
     this.launcher = new Launcher(() => this.setOpen(!this.isOpen));
     this.panel = new Panel({ settings, session, onClose: () => this.setOpen(false) });
-    const shadow = this.host.attachShadow({ mode: 'open' });
-    addStyles(shadow);
-    const onAccent = textColorOn(settings.color);
-    this.root.style.setProperty('--accent', settings.color);
-    this.root.style.setProperty('--on-accent', onAccent);
-    this.root.style.setProperty('--tick-read', onAccent === WHITE ? LIGHT_BLUE : DARK_BLUE);
-    this.root.style.setProperty('--focus', onAccent === WHITE ? settings.color : DARK_BLUE);
     this.root.classList.toggle('left', settings.position === 'left');
     this.root.append(this.panel.element, this.launcher.element, this.announcer);
-    shadow.append(this.root);
+    attachRoot(this.host, this.root, { styles: WIDGET_STYLES, color: settings.color });
     this.host.hidden = true;
     this.panel.element.hidden = true;
     this.listen();
@@ -103,8 +91,6 @@ export class ChatView {
 
   private listen(): void {
     const { signal } = this.removal;
-    // Otherwise typing here would also trigger the website's own keyboard shortcuts.
-    for (const name of KEY_EVENTS) this.root.addEventListener(name, (event) => event.stopPropagation());
     this.root.addEventListener('keydown', (event) => {
       if (event.key === 'Escape' && !event.isComposing) this.setOpen(false);
     });
