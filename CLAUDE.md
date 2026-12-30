@@ -1,7 +1,8 @@
 # In-App Chat Plugin
 
 A multi-tenant chat service. A "site" is one client website. **Keeping sites apart is the most
-important property of this code.** Only `server/` exists so far (see the step table in README.md).
+important property of this code.** `server/` is the chat service, `widget/` the chat box customers see
+on a website (see the step table in README.md).
 
 ## Commands (in `server/`)
 
@@ -38,6 +39,23 @@ Tests and the demo start their own temporary MongoDB. Never point them at a real
 10. Never log or store a secret or a token in the open. `create-key` shows a secret once.
 
 `test/data/siteScopePlugin.test.ts` checks rules 2 and 3.
+
+## The widget (`widget/src`)
+
+Commands in `widget/`: `npm run build` · `npm test` · `npm run test:coverage` · `npm run typecheck`
+
+| Folder | Job |
+|---|---|
+| `chat/` | Tokens, connection, messages. Knows nothing about the screen. `ChatSession` ties it together |
+| `view/` | Everything on screen, in a shadow root |
+
+1. It runs on other people's websites. Never use `innerHTML` or inline `style="..."` attributes: text goes
+   in through `el()`, styles through `styles.ts`. Websites with a strict CSP must work.
+2. Everything on screen belongs to one person. If the token is for somebody else, start from empty
+   (`TokenSource`). Tokens stay in memory only.
+3. A message keeps its `clientMessageId` on every try, so it is never stored twice.
+4. The server serves `widget/dist/widget.js`, which is not in git: build it when deploying.
+5. `server/test/browser/widget.test.ts` tries it in a real browser, on a separate strict website.
 
 ## Good to know
 

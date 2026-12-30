@@ -28,7 +28,7 @@ function addWebsiteBackends(app: Express, keys: Map<string, SiteKey>): void {
   app.post('/demo/tokens/:person', localPagesOnly, (req, res) => {
     const person = Object.entries(PEOPLE).find(([name]) => name === req.params.person)?.[1];
     if (!person) return void res.status(NOT_FOUND).json({ error: { code: 'NOT_FOUND', message: 'Nobody by that name' } });
-    res.json({ data: { token: signChatToken(person, keys.get(person.site)!) } });
+    res.json({ token: signChatToken(person, keys.get(person.site)!) });
   });
 }
 

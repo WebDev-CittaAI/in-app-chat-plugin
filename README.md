@@ -5,14 +5,14 @@ Each client website is a **site**, and sites never see each other's data.
 
 ## What works now
 
-Steps 1 and 2 of the plan: the chat server, and real sign-in for each website. There is no widget
-to put on a website yet.
+Steps 1 to 3 of the plan: the chat server, real sign-in for each website, and the chat box for
+customers. There is no inbox for agents yet.
 
 | Step | What | Status |
 |---|---|---|
 | 1 | Chat server with sites and conversations | Built |
 | 2 | A key per site, token checks, allowed addresses per site | Built |
-| 3 | Chat widget for websites | Not started |
+| 3 | Chat widget for websites | Built |
 | 4 | Agent inbox, and a page to add sites | Not started |
 | 5 | Setup guide and demo site | Not started |
 | 6 | Deploy | Not started |
@@ -25,24 +25,22 @@ You need [Node.js](https://nodejs.org) 22.12 or newer. You do not need a databas
 1. Install (once):
 
    ```bash
-   cd server && npm install
+   npm --prefix server install && npm --prefix widget install
    ```
 
 2. Start the demo:
 
    ```bash
-   npm run demo
+   npm --prefix server run demo
    ```
 
 3. Open <http://localhost:4100/demo>.
 
-The page shows three people side by side:
-
 | Person | Website | What to try |
 |---|---|---|
-| Asha, customer | Demo Shop | Send a message. Ravi gets it at once and it changes to "Read" |
+| You are Asha, customer | Demo Shop | Open the chat in the corner and send a message |
 | Ravi, agent | Demo Shop | Reply. Start typing and Asha sees "Typing…" |
-| Outsider, agent | Demo Clinic | Try to send. It is refused, although this person has Ravi's user id and Asha's conversation id |
+| Outsider, agent | Demo Clinic | Is refused, although this person has Ravi's user id and Asha's conversation id |
 
 The demo makes a real key for each website, and signs its users in with it. Press `Ctrl+C` to stop.
 The demo uses a temporary database that is deleted when it stops.
@@ -50,7 +48,7 @@ If MongoDB is not installed on your computer, the first run downloads a copy, wh
 
 ## Run the tests
 
-In the `server` folder:
+In the `server` folder, and the same in the `widget` folder:
 
 | Command | What it does |
 |---|---|
@@ -58,12 +56,16 @@ In the `server` folder:
 | `npm run test:coverage` | The same, and shows how much of the code is tested |
 | `npm run typecheck` | Checks the types |
 
+The server tests also try the widget in a real browser. They use Google Chrome if it is installed.
+Otherwise run `npx playwright-core install chromium` once.
+
 ## Run the server with your own database
 
 1. In the `server` folder, copy `.env.example` to `.env`.
 2. Set `MONGODB_URL` to a MongoDB made only for this service.
 3. Make a master key with `openssl rand -hex 32` and set it as `SITE_KEYS_MASTER_KEY`.
-4. Run `npm run dev`.
+4. Build the widget: `npm --prefix ../widget run build`.
+5. Run `npm run dev`.
 
 The master key encrypts every website's secret. Keep a safe copy: without it, every website needs a
 new key. Never commit it, and use a different one for each environment.
@@ -118,7 +120,48 @@ app.post('/chat-token', requireLogin, (req, res) => {
 - User ids must be unique across customers and staff. If a customer and an agent can both be "5", use
   ids such as `customer-5` and `agent-5`. Otherwise the chat treats them as one person.
 
-### 3. Replace a key
+### 3. Add the chat to the website's pages
+
+One line, on every page where the chat should appear:
+
+```html
+<script src="https://chat.example.com/widget.js" data-token-url="/chat-token" async></script>
+```
+
+`src` is the address of the chat server. `data-token-url` is the address from step 2. The widget asks
+it for a token with `POST`, and again before the old token ends. If it answers `401`, `403` or without
+a token, nobody is signed in and the chat stays hidden.
+
+| Optional | Example | If left out |
+|---|---|---|
+| `data-title` | `My Shop` | "Chat with us" |
+| `data-greeting` | `Hi! Ask us anything.` | "Hi! How can we help?" |
+| `data-color` | `#043282` | Dark blue. The text color adjusts by itself |
+| `data-position` | `left` | Right |
+
+When a customer signs out **without** a new page loading, remove the chat and everything in it:
+
+```js
+InAppChat.stop();
+```
+
+To get the token in another way, leave out `data-token-url` and start it yourself. The other options
+have the same names (`title`, `greeting`, `color`, `position`):
+
+```html
+<script src="https://chat.example.com/widget.js" async
+  onload="InAppChat.start({ getToken: () => myApp.fetchChatToken() })"></script>
+```
+
+`getToken` returns a new token, or `null` when nobody is signed in. `InAppChat.open()` and
+`InAppChat.close()` open and close the chat, for example from a "Help" link.
+
+If the website has a Content Security Policy, allow the chat server in `script-src` and
+`connect-src` (`https://chat.example.com wss://chat.example.com`).
+
+If the chat does not appear, look in the browser's console: a wrong address or token is explained there.
+
+### 4. Replace a key
 
 1. Make a second key with `create-key`. Both work.
 2. Put the new key id and secret on the website's backend.
