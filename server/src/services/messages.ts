@@ -1,7 +1,6 @@
 import type { ConversationRecord } from '../data/conversationModel';
 import type { MessageRecord } from '../data/messageModel';
 import { isDuplicateKey } from '../data/mongoErrors';
-import { isStaff } from '../identity/roles';
 import type { Audience } from '../live/siteChannel';
 import { toWireMessage, type WireMessage } from '../live/wireFormat';
 import { ChatError } from '../utils/chatError';
@@ -60,14 +59,13 @@ async function findEarlierSend(ctx: SiteContext, input: SendMessage): Promise<Me
 }
 
 /**
- * Everyone in the conversation wherever they are on the website, plus staff who have it open.
- * Until an agent has joined, all of the site's staff get it, so no customer waits unnoticed.
+ * Everyone in the conversation wherever they are on the website, and all of the site's staff: they
+ * may see every conversation, and their inbox shows the newest message of each.
  */
 function audienceOf(conversation: ConversationRecord): Audience {
   return {
     userIds: conversation.participants.map((p) => p.userId),
-    conversationIds: [conversation._id.toString()],
-    staff: !conversation.participants.some((p) => isStaff(p.role)),
+    staff: true,
   };
 }
 

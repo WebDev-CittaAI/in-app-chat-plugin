@@ -12,6 +12,8 @@ type NewConversation = {
 type InboxQuery = {
   /** Only conversations this person takes part in. Left out for staff, who see the whole site. */
   participantId?: string;
+  /** Only conversations no agent or admin has joined. */
+  isWaiting?: boolean;
   before?: InboxPosition | null;
   limit: number;
 };
@@ -30,6 +32,7 @@ export class ConversationRepository {
       createdBy: createdBy.userId,
       ...(clientConversationId ? { clientConversationId } : {}),
       participants: [createdBy],
+      isWaiting: true, // only members start conversations
       lastActivityAt: createdBy.joinedAt,
       siteId: this.siteId,
     });
@@ -47,9 +50,10 @@ export class ConversationRepository {
   }
 
   /** Newest activity first. */
-  findInbox({ participantId, before, limit }: InboxQuery): Promise<ConversationRecord[]> {
+  findInbox({ participantId, isWaiting, before, limit }: InboxQuery): Promise<ConversationRecord[]> {
     return ConversationModel.find({
       ...(participantId === undefined ? {} : { 'participants.userId': participantId }),
+      ...(isWaiting ? { isWaiting } : {}),
       ...(before ? olderThan(before) : {}),
       siteId: this.siteId,
     })
@@ -66,11 +70,11 @@ export class ConversationRepository {
       .exec();
   }
 
-  /** Null when the person was already in it (or it does not exist). */
-  addParticipant(id: Types.ObjectId, participant: Participant): Promise<ConversationRecord | null> {
+  /** Adds an agent or admin. Null when they were already in it (or it does not exist). */
+  addStaff(id: Types.ObjectId, participant: Participant): Promise<ConversationRecord | null> {
     return ConversationModel.findOneAndUpdate(
       { _id: id, 'participants.userId': { $ne: participant.userId }, siteId: this.siteId },
-      { $push: { participants: participant } },
+      { $push: { participants: participant }, $set: { isWaiting: false } },
       { returnDocument: 'after' },
     )
       .lean<ConversationRecord>()

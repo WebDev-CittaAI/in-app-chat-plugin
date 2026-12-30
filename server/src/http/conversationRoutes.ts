@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { joinAsStaff, listInbox, startConversation } from '../services/conversations';
+import { getConversation, joinAsStaff, listInbox, startConversation } from '../services/conversations';
 import { listMessages } from '../services/messages';
 import { markConversationRead } from '../services/receipts';
 import type { Runtime } from '../services/siteContext';
@@ -23,6 +23,10 @@ export function conversationRoutes(runtime: Runtime): Router {
   router.post('/', route(async (ctx, req, res) => {
     const { conversation, isNew } = await startConversation(ctx, parseInput(StartConversationSchema, req.body ?? {}));
     res.status(isNew ? CREATED : OK).json({ data: conversation });
+  }));
+
+  router.get('/:conversationId', route(async (ctx, req, res) => {
+    res.json({ data: await getConversation(ctx, idFrom(req.params)) });
   }));
 
   router.get('/:conversationId/messages', route(async (ctx, req, res) => {

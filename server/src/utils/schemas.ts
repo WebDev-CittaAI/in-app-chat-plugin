@@ -30,7 +30,11 @@ export const StartConversationSchema = z.object({
   clientConversationId: clientId.optional(),
 });
 
-export const InboxQuerySchema = z.object({ limit, cursor: z.string().max(MAX_CURSOR_LENGTH).optional() });
+export const InboxQuerySchema = z.object({
+  limit,
+  cursor: z.string().max(MAX_CURSOR_LENGTH).optional(),
+  filter: z.enum(['waiting', 'mine']).optional(),
+});
 
 export const HistoryQuerySchema = z
   .object({ limit, before: id.optional(), after: id.optional() })

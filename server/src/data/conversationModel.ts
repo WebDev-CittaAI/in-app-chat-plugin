@@ -20,6 +20,8 @@ export type ConversationRecord = {
   /** The creator's own id for this conversation, so a retried create does not make a second one. */
   clientConversationId?: string;
   participants: Participant[];
+  /** No agent or admin has joined yet. */
+  isWaiting: boolean;
   /** Newest message, or the start of the conversation. The inbox is sorted by it. */
   lastActivityAt: Date;
   createdAt: Date;
@@ -43,6 +45,7 @@ const ConversationSchema = new Schema<ConversationRecord>(
     createdBy: { type: String, required: true, maxlength: MAX_USER_ID_LENGTH },
     clientConversationId: { type: String },
     participants: { type: [ParticipantSchema], required: true },
+    isWaiting: { type: Boolean, required: true },
     lastActivityAt: { type: Date, required: true },
   },
   { timestamps: true, collection: 'conversations' },
@@ -52,6 +55,11 @@ ConversationSchema.plugin(siteScopePlugin);
 // Inbox: a member's own conversations, and all of a site's conversations for its staff.
 ConversationSchema.index({ siteId: 1, 'participants.userId': 1, lastActivityAt: -1, _id: -1 });
 ConversationSchema.index({ siteId: 1, lastActivityAt: -1, _id: -1 });
+// Only the few that wait, so finding them stays quick when a site has a long history.
+ConversationSchema.index(
+  { siteId: 1, isWaiting: 1, lastActivityAt: -1, _id: -1 },
+  { partialFilterExpression: { isWaiting: true } },
+);
 // Partial: conversations created without a client id are left out and never clash.
 ConversationSchema.index(
   { siteId: 1, createdBy: 1, clientConversationId: 1 },

@@ -12,6 +12,9 @@ import type { SiteContext } from './siteContext';
 export type StartConversation = { subject?: string; clientConversationId?: string };
 export type StartResult = { conversation: WireConversation; isNew: boolean };
 export type InboxItem = WireConversation & { lastMessage: WireMessage | null; unreadCount: number };
+/** For staff: `waiting` has no agent yet, `mine` are the ones they joined. */
+export type InboxFilter = 'waiting' | 'mine';
+export type InboxRequest = { filter?: InboxFilter; cursor?: string; limit: number };
 export type InboxPage = { items: InboxItem[]; nextCursor: string | null };
 export type PresenceSnapshot = { userId: string } & PresenceState;
 
@@ -48,12 +51,14 @@ async function findStarted(ctx: SiteContext, { clientConversationId }: StartConv
   return ctx.data.conversations.findByClientId(ctx.me.userId, clientConversationId);
 }
 
-export async function listInbox(ctx: SiteContext, page: { cursor?: string; limit: number }): Promise<InboxPage> {
+export async function listInbox(ctx: SiteContext, page: InboxRequest): Promise<InboxPage> {
   const before = page.cursor ? decodeInboxCursor(page.cursor) : null;
   if (page.cursor && !before) throw new ChatError('INVALID', 'Unknown cursor');
-  const participantId = isStaff(ctx.me.role) ? undefined : ctx.me.userId;
+  const canSeeAll = isStaff(ctx.me.role) && page.filter !== 'mine';
+  const participantId = canSeeAll ? undefined : ctx.me.userId;
+  const isWaiting = page.filter === 'waiting';
   // One extra row tells us whether there is another page.
-  const found = await ctx.data.conversations.findInbox({ participantId, before, limit: page.limit + 1 });
+  const found = await ctx.data.conversations.findInbox({ participantId, isWaiting, before, limit: page.limit + 1 });
   const shown = found.slice(0, page.limit);
   const last = shown.at(-1);
   return {
@@ -63,6 +68,12 @@ export async function listInbox(ctx: SiteContext, page: { cursor?: string; limit
         ? encodeInboxCursor({ lastActivityAt: last.lastActivityAt, id: last._id.toString() })
         : null,
   };
+}
+
+/** One conversation, as it looks in the inbox. */
+export async function getConversation(ctx: SiteContext, conversationId: string): Promise<InboxItem> {
+  const [item] = await withSummaries(ctx, [await requireVisible(ctx, conversationId)]);
+  return item;
 }
 
 async function withSummaries(ctx: SiteContext, conversations: ConversationRecord[]): Promise<InboxItem[]> {
@@ -89,7 +100,7 @@ async function withSummaries(ctx: SiteContext, conversations: ConversationRecord
 export async function joinAsStaff(ctx: SiteContext, conversationId: string): Promise<WireConversation> {
   const current = await requireVisible(ctx, conversationId);
   if (!isStaff(ctx.me.role)) throw new ChatError('FORBIDDEN', 'Only agents and admins can join a conversation');
-  const joined = await ctx.data.conversations.addParticipant(current._id, asParticipant(ctx.me));
+  const joined = await ctx.data.conversations.addStaff(current._id, asParticipant(ctx.me));
   if (!joined) return toWireConversation(current); // already in it
   const conversation = toWireConversation(joined);
   ctx.channel.send(
