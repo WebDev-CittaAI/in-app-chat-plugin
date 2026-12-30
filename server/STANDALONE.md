@@ -241,7 +241,9 @@ This is common when the pages and the backend are two Railway services. Use `get
 window.InAppChat.start({
   getToken: async () => {
     const response = await fetch('https://api.example.com/chat-token', { method: 'POST', headers: { Authorization: myLoginToken } });
-    return response.ok ? (await response.json()).token : null; // null: nobody is signed in
+    if (response.status === 401) return null; // nobody is signed in
+    if (!response.ok) throw new Error('No chat token'); // the chat tries again
+    return (await response.json()).token;
   },
 });
 ```
