@@ -7,6 +7,7 @@ import type { AppConfig } from './config/env';
 import { MAX_PAYLOAD_BYTES } from './config/limits';
 import { conversationRoutes } from './http/conversationRoutes';
 import { jsonErrorHandler, notFound } from './http/errorHandler';
+import { serveWidget } from './http/widgetRoute';
 import { securityHeaders } from './http/securityHeaders';
 import type { IdentityVerifier } from './identity/identity';
 import { PresenceTracker } from './live/presence';
@@ -82,6 +83,7 @@ function addHttp(app: Express, { config, runtime, addRoutes }: HttpParts): void 
   app.use(cors(OPEN_CORS));
   app.use(express.json({ limit: MAX_PAYLOAD_BYTES }));
   app.get('/health', (_req, res) => void res.json({ data: { status: 'ok' } }));
+  app.get('/widget.js', serveWidget);
   app.use('/v1/conversations', conversationRoutes(runtime));
   addRoutes?.(app);
   app.use(notFound);
