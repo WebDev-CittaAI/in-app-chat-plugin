@@ -1,157 +1,137 @@
-# Add the chat to your project
+# Add the chat to your website
 
-This guide is for teams in our organization who want the chat in their own website. There are two parts:
+The chat is code that you install **inside your own backend**. It runs in your server, on your address, and
+keeps everything in your own database. There is no other service, no account and no key.
 
-| Part | Who does it | How often |
-|---|---|---|
-| [1. Run the chat server](#part-1-run-the-chat-server) | One team | Once. Several websites can share one server |
-| [2. Add the chat to your website](#part-2-add-the-chat-to-your-website) | Every team | Once for each website |
+| You write | Where |
+|---|---|
+| [1. Install the package](#1-install-the-package) | Your backend's folder |
+| [2. Connect the database](#2-connect-the-database) | Your backend's environment variables |
+| [3. Add the chat to your server](#3-add-the-chat-to-your-server) | The file that starts your server, such as `server.js` |
+| [4. Show the chat to customers](#4-show-the-chat-to-customers) | Your page layout, such as `index.html` |
+| [5. Show the inbox to support staff](#5-show-the-inbox-to-support-staff) | A page for your support staff |
+| [6. Try it](#6-try-it) | Your website |
 
-If a chat server is already running, ask the team that runs it for its address, a **key id** and a
-**secret**, and go straight to [part 2](#part-2-add-the-chat-to-your-website).
+You need:
 
-Your website needs its own sign-in, because the chat is only for people who are signed in.
+- A backend in **Node.js 22.12 or newer with Express** 4 or 5. For anything else, see
+  [server/STANDALONE.md](server/STANDALONE.md).
+- **MongoDB**.
+- A website where people sign in. The chat is only for people who are signed in.
+- Your backend running as **one process**: one replica, and no cluster mode. Several do not work together yet.
 
-## Part 1: Run the chat server
+To see the chat first, follow "Try it" in the [README](README.md#try-it). It needs no database.
 
-You need [Node.js](https://nodejs.org) 22.12 or newer, and a MongoDB made only for the chat.
+## 1. Install the package
 
-### 1. Get the code
+Get the code and make one package file of it. This takes about a minute:
 
 ```bash
 git clone https://github.com/WebDev-CittaAI/in-app-chat-plugin.git
 cd in-app-chat-plugin
-npm --prefix server ci
-npm --prefix widget ci
-npm --prefix widget run build
+npm pack
 ```
 
-To see it working first, run `npm --prefix server run demo` and open <http://localhost:4100/demo>. The
-demo needs no database and no settings. Stop it with `Ctrl+C` before you go on.
-
-### 2. Fill in the settings
+This makes `in-app-chat-1.0.0.tgz`. Copy it into a folder `vendor` in your backend, and install it there:
 
 ```bash
-cd server
-cp .env.example .env
-openssl rand -hex 32
+npm install ./vendor/in-app-chat-1.0.0.tgz
 ```
 
-The last command prints a master key. Open `.env` and set:
+Commit the `vendor` folder too. Then your host, such as Railway, can install it without access to this
+private repository. If you use your own `Dockerfile`, copy `vendor` before `npm ci`.
 
-| Setting | Value |
-|---|---|
-| `NODE_ENV` | `development` on your computer, `production` on a real server |
-| `MONGODB_URL` | The address of the MongoDB for the chat |
-| `SITE_KEYS_MASTER_KEY` | The master key you just made |
+## 2. Connect the database
 
-Keep a safe copy of the master key. Without it, every website needs a new key. Never commit `.env`.
-
-### 3. Start it
-
-On your computer:
-
-```bash
-npm run dev
-```
-
-On a real server:
-
-```bash
-npm run build
-npm start
-```
-
-Open `/health` on the server's address, such as <http://localhost:4100/health>. It should show
-`{"data":{"status":"ok"}}`.
-
-On a real server you also need:
-
-- An `https://` address in front of it that lets WebSocket connections through.
-- Only **one** running copy of the server. Several copies do not work together yet.
-- Backups of the database.
-
-### 4. Add each website
-
-Do this in the `server` folder, once for each website:
-
-```bash
-npm run sites -- create-site --site my-shop --name "My Shop" --origin https://shop.example.com
-npm run sites -- create-key --site my-shop
-```
-
-`--origin` is the address in the browser's address bar, up to the first `/`. Use it several times for
-several addresses. `www.` counts as a different one. It must start with `https://`. The only
-exception is `http://localhost:...`, which works when `NODE_ENV` is `development`.
-
-The second command shows the key id and the secret, **only once**. Give them to the website's team in a
-safe way, such as a password manager, and not in a chat message or an email.
-
-## Part 2: Add the chat to your website
-
-The examples use `https://chat.example.com` for the chat server. Use the real address instead.
-
-### 1. Save the key on your backend
-
-Set these where your backend keeps its other secrets. They must never reach the browser or git: whoever
-has the secret can sign in as any user of your website.
+Use the MongoDB address your website already uses, for example in your `.env` file or in the variables of
+your backend on Railway:
 
 ```
-CHAT_KEY_ID=key_...
-CHAT_SECRET=...
+MONGODB_URL=mongodb://127.0.0.1:27017/my_shop
 ```
 
-### 2. Let your backend say who is signed in
+If your website uses another database, such as PostgreSQL, add a MongoDB just for the chat. Your own
+database stays as it is.
 
-This example is for Node.js with Express, after `npm install jsonwebtoken`:
+The chat uses the database named at the end of the address. If there is no name, MongoDB calls it `test`.
+If you add a name to Railway's own address, also add `?authSource=admin`, or the password is refused:
+
+```
+MONGODB_URL=${{MongoDB.MONGO_URL}}/my_shop?authSource=admin
+```
+
+You do not create any tables. At the first start the chat makes these four collections, and it never
+touches yours:
+
+`in_app_chat_sites` · `in_app_chat_site_keys` · `in_app_chat_conversations` · `in_app_chat_messages`
+
+Your users stay where they are. The chat stores only the id and the name that you give it in step 3.
+
+## 3. Add the chat to your server
+
+In the file that starts your server:
 
 ```js
-const jwt = require('jsonwebtoken');
+const express = require('express');
+const http = require('node:http');
+const { addChat } = require('in-app-chat');
 
-function chatToken(user, role) {
-  return jwt.sign({ role, name: user.name }, process.env.CHAT_SECRET, {
-    algorithm: 'HS256',
-    keyid: process.env.CHAT_KEY_ID,
-    subject: String(user.id),
-    audience: 'in-app-chat',
-    expiresIn: '10m', // 15 minutes at most
-  });
-}
+const app = express();
+const server = http.createServer(app);
 
-// For customers
-app.post('/chat-token', requireLogin, (req, res) => {
-  res.json({ token: chatToken(req.user, 'member') });
+// ... your own login middleware, such as sessions or passport ...
+
+addChat({
+  app,
+  server,
+  mongoUrl: process.env.MONGODB_URL,
+  getUser: (req) => {
+    if (!req.user) return null; // nobody is signed in
+    return {
+      id: req.user.id,
+      name: req.user.name,
+      isSupport: req.user.role === 'support',
+    };
+  },
 });
 
-// For your support staff only
-app.post('/agent-chat-token', requireLogin, requireSupportStaff, (req, res) => {
-  res.json({ token: chatToken(req.user, 'agent') });
-});
+// ... your own routes, and your "page not found" handler last ...
+
+server.listen(process.env.PORT || 3000);
 ```
 
-Replace these with what your website already has:
+Three things to check:
 
-| In the example | What it must do |
+- `addChat` comes **after your login** and **before your "page not found" handler**.
+- It is `server.listen(...)` at the end, not `app.listen(...)`.
+- `getUser` uses **your own login**. Never take the user from the request's body or address.
+
+| `getUser` returns | What it means |
 |---|---|
-| `requireLogin` | Answer `401` when nobody is signed in |
-| `requireSupportStaff` | Answer `403` when the user is not support staff |
-| `req.user` | The signed-in user from your own login, never from the request body |
+| `null` | Nobody is signed in, so there is no chat |
+| `id` | Your own id for this person. A string, a whole number or a MongoDB ObjectId |
+| `name` | Shown in the chat. You can leave it out |
+| `isSupport` | `true` only for your support staff. **They can read every chat of your website** |
 
-**Do not leave out `requireSupportStaff`.** An agent token can read every chat of your website.
+`getUser` may be `async`, for example to look the user up in your database. If your login middleware is only
+on some routes, put it in front of the chat: `app.use('/chat', yourLogin)`, before `addChat`. It must let
+people through who are not signed in.
 
-User ids must be different for customers and staff. If both can have the id `5`, use `customer-5` and
-`agent-5`.
+| Optional setting | Example | If left out |
+|---|---|---|
+| `path` | `'/support-chat'` | `/chat`. Change it also in steps 4 and 5 |
+| `allowedOrigins` | `['https://www.example.com']` | Only pages on the same address as your backend |
+| `website` | `'my-shop'` | Only needed when several websites share one database. Each needs its own name |
 
-Other languages work too, with any JWT library. [server/API.md](server/API.md#tokens) lists what the
-token must contain.
+`addChat` returns an object with `close()`, for when you stop your server in an orderly way. Call it before
+`server.close()`.
 
-### 3. Show the chat to your customers
+## 4. Show the chat to customers
 
-Put this line on every page where the chat should appear, for example in your main layout or
-`index.html`:
+Put this line in your page layout:
 
 ```html
-<script src="https://chat.example.com/widget.js" data-token-url="/chat-token" async></script>
+<script src="/chat/widget.js" data-token-url="/chat/token" async></script>
 ```
 
 | Optional | Example | If left out |
@@ -161,12 +141,12 @@ Put this line on every page where the chat should appear, for example in your ma
 | `data-color` | `#043282` | Dark blue. The text color adjusts by itself |
 | `data-position` | `left` | Right |
 
-### 4. Show the inbox to your support staff
+## 5. Show the inbox to support staff
 
 Put this line on a page for your support staff, where the inbox should appear:
 
 ```html
-<script src="https://chat.example.com/inbox.js" data-token-url="/agent-chat-token"></script>
+<script src="/chat/inbox.js" data-token-url="/chat/token"></script>
 ```
 
 | Optional | Example | If left out |
@@ -175,88 +155,92 @@ Put this line on a page for your support staff, where the inbox should appear:
 | `data-height` | `80vh` | 720 px, or less on small screens |
 | `data-color` | `#043282` | Dark blue |
 
-### 5. Try it
+## 6. Try it
 
-1. Sign in as a customer. Open the chat in the corner and write something.
-2. In another browser, or a private window, sign in as support staff and open the inbox page.
-3. Open the chat under "Waiting", click "Answer this customer" and reply.
+1. Start your server. It should show `[in-app-chat] ready`.
+2. Sign in as a customer. Open the chat in the corner and write something.
+3. In another browser, or a private window, sign in as support staff and open the inbox page.
+4. Open the chat under "Waiting", click "Answer this customer" and reply.
 
-### If your website changes pages without reloading
+## React, Vue and other websites that do not reload pages
 
-This is true for most React, Vue and Angular websites. When somebody **signs out**, remove the chat:
+A script tag inside a component does not run. Put both scripts in `index.html`, without `data-token-url`:
 
-```js
-window.InAppChat?.stop();
-window.InAppChatInbox?.stop();
+```html
+<script src="/chat/widget.js"></script>
+<script src="/chat/inbox.js"></script>
 ```
 
-When somebody signs in without a new page loading, start it again:
+Start the chat when somebody is signed in, and stop it when they sign out. In React:
 
-```js
-window.InAppChat?.start({ tokenUrl: '/chat-token' });
+```jsx
+// In the layout for signed-in customers
+useEffect(() => {
+  window.InAppChat?.start({ tokenUrl: '/chat/token' });
+  return () => window.InAppChat?.stop();
+}, [user.id]);
+
+// In the page for support staff
+useEffect(() => {
+  window.InAppChatInbox?.start({ tokenUrl: '/chat/token', target: '#support-chats' });
+  return () => window.InAppChatInbox?.stop();
+}, [user.id]);
+
+return <div id="support-chats" />;
 ```
 
-If your website signs in with a token in a header instead of a cookie, leave out `data-token-url` and
-get the chat token yourself. The other options have the same names without `data-`:
+The other options have the same names without `data-`, such as `title` and `color`. With a development
+server such as Vite, send `/chat` on to your backend, with WebSocket: `'/chat': { target:
+'http://localhost:3000', ws: true }` in `server.proxy`.
+
+## If your pages and your backend have different addresses
+
+For example pages on `https://www.example.com` and the backend on `https://api.example.com`:
+
+1. Add `allowedOrigins: ['https://www.example.com']` to `addChat`.
+2. Use the backend's whole address in the scripts and in the token address:
+
+```html
+<script src="https://api.example.com/chat/widget.js" data-token-url="https://api.example.com/chat/token" async></script>
+```
+
+If your login uses a header instead of a cookie, leave out `data-token-url` and get the token yourself:
 
 ```js
 window.InAppChat.start({
   getToken: async () => {
-    const response = await fetch('/chat-token', { method: 'POST', headers: { Authorization: myLoginToken } });
+    const response = await fetch('https://api.example.com/chat/token', {
+      method: 'POST',
+      headers: { Authorization: myLoginToken },
+    });
     return response.ok ? (await response.json()).token : null; // null: nobody is signed in
   },
 });
 ```
 
-The inbox works the same way with `InAppChatInbox.start({ getToken, target: '#support-chats' })`.
-`InAppChat.open()` and `InAppChat.close()` open and close the customer chat, for example from a "Help"
-link.
+The inbox takes `getToken` too.
 
-### If your website has a Content Security Policy
+## If your website has a Content Security Policy
 
-Allow the chat server in both of these:
-
-```
-script-src https://chat.example.com
-connect-src 'self' https://chat.example.com wss://chat.example.com
-```
+On the same address, `script-src 'self'` and `connect-src 'self'` are enough. For another address, add
+`https://api.example.com` to both, and `wss://api.example.com` to `connect-src`.
 
 ## If something does not work
 
-Look in the browser's console first. Most mistakes are explained there.
+Look in the browser's console and in your server's output first.
 
 | What you see | Usual reason |
 |---|---|
-| No chat button | Nobody is signed in (then `/chat-token` answers `401`), or `/chat-token` does not answer `{ "token": "..." }` |
-| "Please sign in again to see the chats" in the inbox | The user is not signed in, or is not support staff |
-| "not allowed to use this chat" | The website's address is not in the list. Use `set-origins`, see below |
-| "refuses the token" | Wrong key id or secret, the key was switched off, or a server clock is wrong |
-| `widget.js` is not found | The widget was not built: `npm --prefix widget run build` |
-| "No connection. Trying again…" | The chat server is not running, or something in front of it blocks WebSocket and long requests |
+| `addChat: ...` when the server starts | A setting is wrong. The message says which one |
+| `[in-app-chat] no database, trying again soon` | The address or password in `MONGODB_URL` is wrong. Your website keeps working |
+| `Authentication failed` | A database name was added to the address without `?authSource=admin` |
+| No chat button | `getUser` returned `null`, so nobody is signed in |
+| `/chat/widget.js` shows your own "page not found" | `addChat` comes after your "page not found" handler |
+| "not allowed to use this chat" | The page has another address. Use `allowedOrigins` |
+| "This is for customers" or "for staff" in the console | The widget is only for customers and the inbox only for `isSupport: true` |
+| "No connection. Trying again…" | `app.listen()` was used instead of `server.listen()`, or a proxy blocks WebSocket |
 
-## Looking after it
+## Get a new version
 
-In the `server` folder:
-
-| To do this | Command |
-|---|---|
-| Change a website's addresses (replaces the whole list) | `npm run sites -- set-origins --site my-shop --origin https://...` |
-| See a website's keys | `npm run sites -- list-keys --site my-shop` |
-| Switch off one key | `npm run sites -- switch-off-key --site my-shop --key key_...` |
-| Switch a whole website off, or on again | `npm run sites -- switch-off-site --site my-shop` or `switch-on-site` |
-
-On a server without development tools, use `node dist/cli/sites.js` instead of `npm run sites --`.
-
-**Replace a key:** make a second one with `create-key`, put it on the website's backend, wait 15
-minutes, then switch the old one off. If a secret has leaked, switch the key off first. Open connections
-close within about a minute.
-
-**Get a new version:** run these in the project folder, then start the server again.
-
-```bash
-git pull
-npm --prefix server ci
-npm --prefix widget ci
-npm --prefix widget run build
-npm --prefix server run build
-```
+Run `git pull` and `npm pack` in this repository, copy the new file into `vendor`, and install it again as
+in step 1.
