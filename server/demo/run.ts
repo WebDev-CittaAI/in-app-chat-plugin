@@ -25,6 +25,7 @@ const PEOPLE = {
 /** The part each website would have on its own backend: it signs a token for its own user. */
 function addWebsiteBackends(app: Express, keys: Map<string, SiteKey>): void {
   app.get('/demo', (_req, res) => res.sendFile(path.join(__dirname, 'index.html')));
+  app.get('/demo/clinic', (_req, res) => res.sendFile(path.join(__dirname, 'clinic.html')));
   app.post('/demo/tokens/:person', localPagesOnly, (req, res) => {
     const person = Object.entries(PEOPLE).find(([name]) => name === req.params.person)?.[1];
     if (!person) return void res.status(NOT_FOUND).json({ error: { code: 'NOT_FOUND', message: 'Nobody by that name' } });

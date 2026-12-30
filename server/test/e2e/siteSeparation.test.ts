@@ -31,8 +31,9 @@ beforeEach(async () => {
 });
 
 describe('a person on site B holding a site A conversation id', () => {
-  it('cannot read its messages', async () => {
+  it('cannot load it or its messages', async () => {
     for (const intruder of intruders) {
+      expect((await intruder.http('GET', `/v1/conversations/${conversationId}`)).status).toBe(404);
       const reply = await intruder.http('GET', `/v1/conversations/${conversationId}/messages`);
       expect(reply).toMatchObject({ status: 404, body: { error: { code: 'NOT_FOUND' } } });
     }
@@ -45,9 +46,14 @@ describe('a person on site B holding a site A conversation id', () => {
   });
 
   it('does not see it in their inbox', async () => {
+    const waiting = await chat.startConversation(await chat.connect('site-a', 'member', 'waiting'));
     for (const intruder of intruders) {
-      const inbox = await intruder.http('GET', '/v1/conversations');
-      expect(inbox.body.data.map((c: any) => c.id)).not.toContain(conversationId);
+      for (const filter of ['', '?filter=mine', '?filter=waiting']) {
+        const inbox = await intruder.http('GET', `/v1/conversations${filter}`);
+        const ids = inbox.body.data.map((c: any) => c.id);
+        expect(ids).not.toContain(conversationId);
+        expect(ids).not.toContain(waiting);
+      }
     }
   });
 

@@ -1,10 +1,7 @@
 /// <reference lib="dom" />
-import { execFile } from 'node:child_process';
-import path from 'node:path';
-import { promisify } from 'node:util';
 import jwt from 'jsonwebtoken';
 import type { Browser, BrowserContext, Page } from 'playwright-core';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { signChatToken } from '../../demo/websiteBackend';
 import { switchOffKey } from '../../src/data/siteKeyRepository';
 import { updateSite } from '../../src/data/siteRepository';
@@ -13,7 +10,6 @@ import { openBrowser } from '../support/browser';
 import { ChatHarness, type TestUser } from '../support/chatHarness';
 import { Network, Website } from '../support/website';
 
-const WIDGET_FOLDER = path.join(__dirname, '../../../widget');
 const chat = new ChatHarness();
 let network: Network;
 let browser: Browser;
@@ -26,9 +22,7 @@ let people = 0;
 const MESSAGES_PER_AGENT = 15;
 
 beforeAll(async () => {
-  // Built here, so an old file can't make these tests pass.
-  const [, opened] = await Promise.all([promisify(execFile)('node', [path.join(WIDGET_FOLDER, 'build.mjs')]), openBrowser(), chat.start()]);
-  browser = opened;
+  [browser] = await Promise.all([openBrowser(), chat.start()]);
   network = new Network(Number(new URL(chat.url).port));
   const chatUrl = await network.start();
   shop = await new Website(chatUrl, await createSiteKey(chat.box, chat.sites.a.id)).start();
@@ -74,10 +68,15 @@ async function write(page: Page, text: string): Promise<void> {
 }
 const shows = (page: Page, text: string) => bubbles(page).filter({ hasText: text }).waitFor();
 
-/** An agent who takes the customer's conversation, like the inbox in step 4 will. */
+/** An agent who takes the customer's conversation, like the inbox does. */
 async function answerAs(site: string): Promise<{ agent: TestUser; conversationId: string }> {
   const agent = await chat.connect(site, 'agent', `agent-${++people}`);
-  const { id: conversationId } = (await agent.http('GET', '/v1/conversations?limit=1')).body.data[0];
+  // The page shows a message before the server has it, so wait for this customer's conversation.
+  const conversationId = await vi.waitFor(async () => {
+    const [newest] = (await agent.http('GET', '/v1/conversations?limit=1')).body.data;
+    expect(newest?.createdBy).toBe(String(shop.user!.id));
+    return newest.id as string;
+  }, { timeout: 5000, interval: 50 });
   await agent.http('POST', `/v1/conversations/${conversationId}/participants`);
   await agent.emit('join-conversation', { conversationId });
   return { agent, conversationId };

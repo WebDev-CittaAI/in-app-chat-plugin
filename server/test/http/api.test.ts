@@ -94,7 +94,7 @@ describe('inside one site', () => {
     const conversationId = await chat.startConversation(member);
     await agent.waitFor('conversation-created', (c) => c.id === conversationId);
     const { message } = (await member.emit('send-message', { conversationId, body: 'anyone?' })).data;
-    await agent.waitFor('new-message', (m) => m.id === message.id); // nobody has joined, so all staff get it
+    await agent.waitFor('new-message', (m) => m.id === message.id); // all staff get it
 
     await agent.emit('join-conversation', { conversationId });
     await agent.emit('message-read', { messageId: message.id });
@@ -111,13 +111,14 @@ describe('inside one site', () => {
     await member.waitFor('participant-joined', (e) => e.userId === 'looker');
   });
 
-  it('messages stop going to all staff once an agent has joined', async () => {
-    const { member, conversationId, agent } = await chat.pair('site-a', 'claimed', 'claimer');
+  it('all staff get new messages, also after a colleague joined, but other members never do', async () => {
+    const { member, conversationId } = await chat.pair('site-a', 'claimed', 'claimer');
     const colleague = await chat.connect('site-a', 'agent', 'colleague');
-    await member.emit('send-message', { conversationId, body: 'just for the claimer' });
-    await agent.waitFor('new-message', (m) => m.conversationId === conversationId);
-    await colleague.emit('leave-conversation', { conversationId });
-    expect(colleague.received('new-message')).toEqual([]);
+    const stranger = await chat.connect('site-a', 'member', 'stranger');
+    await member.emit('send-message', { conversationId, body: 'for the inbox of the whole team' });
+    await colleague.waitFor('new-message', (m) => m.conversationId === conversationId);
+    await stranger.emit('leave-conversation', { conversationId }); // round trip
+    expect(stranger.events).toEqual([]);
   });
 
   it("one agent reading a colleague's message does not tick it, but the member does", async () => {
@@ -194,6 +195,35 @@ describe('inbox', () => {
     ]);
     await member.http('PUT', `/v1/conversations/${older}/read`);
     expect((await inbox())[0].unreadCount).toBe(0);
+  });
+
+  it('shows staff who is waiting and which ones are theirs', async () => {
+    const { agent, conversationId: mine } = await chat.pair('site-b', 'filter-1', 'filter-agent');
+    const { conversationId: colleagues } = await chat.pair('site-b', 'filter-2', 'filter-colleague');
+    const waiting = await chat.startConversation(await chat.connect('site-b', 'member', 'filter-3'));
+    const ids = async (query: string) => (await agent.http('GET', `/v1/conversations${query}`)).body.data.map((c: any) => c.id);
+    expect(await ids('?filter=waiting')).toEqual([waiting]);
+    expect(await ids('?filter=mine')).toEqual([mine]);
+    expect(await ids('')).toEqual([waiting, colleagues, mine]);
+    await agent.http('POST', `/v1/conversations/${waiting}/participants`);
+    expect(await ids('?filter=waiting')).toEqual([]);
+    expect((await agent.http('GET', '/v1/conversations?filter=other')).status).toBe(400);
+  });
+
+  it('a filter never shows a member the chats of others', async () => {
+    const [one, two] = [await chat.connect('site-a', 'member', 'nosy'), await chat.connect('site-a', 'member', 'private')];
+    const own = await chat.startConversation(one);
+    const other = await chat.startConversation(two);
+    const reply = await one.http('GET', '/v1/conversations?filter=waiting');
+    expect(reply.body.data.map((c: any) => c.id)).toEqual([own]);
+    expect((await one.http('GET', `/v1/conversations/${other}`)).status).toBe(404);
+  });
+
+  it('one conversation can be loaded as it looks there', async () => {
+    const { member, agent, conversationId } = await chat.pair('site-a', 'single', 'single-agent');
+    await member.emit('send-message', { conversationId, body: 'hello' });
+    const { body } = await agent.http('GET', `/v1/conversations/${conversationId}`);
+    expect(body.data).toMatchObject({ id: conversationId, unreadCount: 1, lastMessage: { body: 'hello' } });
   });
 
   it('pages through everything once', async () => {

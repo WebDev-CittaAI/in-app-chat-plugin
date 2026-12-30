@@ -5,15 +5,16 @@ Each client website is a **site**, and sites never see each other's data.
 
 ## What works now
 
-Steps 1 to 3 of the plan: the chat server, real sign-in for each website, and the chat box for
-customers. There is no inbox for agents yet.
+The chat server, real sign-in for each website, the chat box for customers, and the inbox for support
+agents. Sites are added with a command, there is no page for it yet.
 
 | Step | What | Status |
 |---|---|---|
 | 1 | Chat server with sites and conversations | Built |
 | 2 | A key per site, token checks, allowed addresses per site | Built |
 | 3 | Chat widget for websites | Built |
-| 4 | Agent inbox, and a page to add sites | Not started |
+| 4 | Inbox for support agents | Built |
+| 4 | Page to add sites | Not started |
 | 5 | Setup guide and demo site | Not started |
 | 6 | Deploy | Not started |
 | 7 | Calls, file sharing, several servers | Later |
@@ -39,8 +40,8 @@ You need [Node.js](https://nodejs.org) 22.12 or newer. You do not need a databas
 | Person | Website | What to try |
 |---|---|---|
 | You are Asha, customer | Demo Shop | Open the chat in the corner and send a message |
-| Ravi, agent | Demo Shop | Reply. Start typing and Asha sees "Typing…" |
-| Outsider, agent | Demo Clinic | Is refused, although this person has Ravi's user id and Asha's conversation id |
+| You are also Ravi, agent | Demo Shop | Open Asha's chat in the inbox, click "Answer this customer" and reply |
+| An agent with Ravi's user id | Demo Clinic | Open the link "another website": that inbox stays empty |
 
 The demo makes a real key for each website, and signs its users in with it. Press `Ctrl+C` to stop.
 The demo uses a temporary database that is deleted when it stops.
@@ -56,7 +57,7 @@ In the `server` folder, and the same in the `widget` folder:
 | `npm run test:coverage` | The same, and shows how much of the code is tested |
 | `npm run typecheck` | Checks the types |
 
-The server tests also try the widget in a real browser. They use Google Chrome if it is installed.
+The server tests also build the widget and the inbox, and try them in a real browser. They use Google Chrome if it is installed.
 Otherwise run `npx playwright-core install chromium` once.
 
 ## Run the server with your own database
@@ -64,7 +65,7 @@ Otherwise run `npx playwright-core install chromium` once.
 1. In the `server` folder, copy `.env.example` to `.env`.
 2. Set `MONGODB_URL` to a MongoDB made only for this service.
 3. Make a master key with `openssl rand -hex 32` and set it as `SITE_KEYS_MASTER_KEY`.
-4. Build the widget: `npm --prefix ../widget run build`.
+4. Build the widget and the inbox: `npm --prefix ../widget run build`.
 5. Run `npm run dev`.
 
 The master key encrypts every website's secret. Keep a safe copy: without it, every website needs a
@@ -161,7 +162,37 @@ If the website has a Content Security Policy, allow the chat server in `script-s
 
 If the chat does not appear, look in the browser's console: a wrong address or token is explained there.
 
-### 4. Replace a key
+### 4. Give your support agents the inbox
+
+Put this line where the inbox should appear, on a page only your support staff can open:
+
+```html
+<script src="https://chat.example.com/inbox.js" data-token-url="/agent-chat-token"></script>
+```
+
+`/agent-chat-token` is a second address on the website's backend. It is the same as in step 2, with two
+differences: it checks that the user **is support staff**, and it signs `role: 'agent'`.
+
+```js
+app.post('/agent-chat-token', requireLogin, requireSupportStaff, (req, res) => {
+  // the same as /chat-token, but with role: 'agent'
+});
+```
+
+That check protects your customers' chats: whoever gets an agent token can read every chat of this
+website. Hiding the page is not enough.
+
+| Optional | Example | If left out |
+|---|---|---|
+| `data-target` | `#support-chats` | The inbox appears where the script tag is |
+| `data-height` | `80vh` | 720 px, or less on small screens |
+| `data-color` | `#043282` | Dark blue |
+
+Agents see who is waiting, open a chat to read it, and click "Answer this customer" to reply. Only then
+does the customer see "Read". As with the widget, call `InAppChatInbox.stop()` when an agent signs out
+without a new page loading, and use `InAppChatInbox.start({ getToken })` to get the token in another way.
+
+### 5. Replace a key
 
 1. Make a second key with `create-key`. Both work.
 2. Put the new key id and secret on the website's backend.

@@ -9,7 +9,7 @@ type ServerCode =
 
 /**
  * `OFFLINE`: no answer, so trying again may work. `SIGNED_OUT`: the website says nobody is signed
- * in. `BAD_SETUP`: the website gave us something that is not a chat token for a customer.
+ * in. `BAD_SETUP`: the website gave us something that is not a chat token, or one with the wrong role.
  * `USER_CHANGED`: somebody else is signed in now.
  */
 export type ProblemCode = ServerCode | 'OFFLINE' | 'SIGNED_OUT' | 'BAD_SETUP' | 'USER_CHANGED';

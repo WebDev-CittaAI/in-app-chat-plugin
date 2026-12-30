@@ -3,7 +3,7 @@ import type { Message } from '../chat/wire';
 import { el, setAttributes } from './dom';
 import { icon, type IconName } from './icons';
 
-type Handlers = { onRetry: (clientMessageId: string) => void; onDiscard: (clientMessageId: string) => void };
+type Options = { nameless: string; onRetry: (clientMessageId: string) => void; onDiscard: (clientMessageId: string) => void };
 type Content = { myId: string | null; messages: readonly Message[]; outgoing: Outgoing[] };
 type Status = 'waiting' | 'failed' | 'sent' | 'delivered' | 'read';
 type Line = { key: string; body: string; createdAt: string; sender: string | null; status: Status | null; outgoingId?: string };
@@ -24,7 +24,7 @@ export class MessageList {
   readonly element = el('ol', { class: 'list' });
   private readonly rows = new Map<string, { element: HTMLLIElement; look: string }>();
 
-  constructor(private readonly handlers: Handlers) {}
+  constructor(private readonly options: Options) {}
 
   get isEmpty(): boolean {
     return this.rows.size === 0;
@@ -32,7 +32,7 @@ export class MessageList {
 
   /** Keeps the rows that did not change, so selected text and the scroll position stay. */
   render(content: Content): void {
-    const lines = toLines(content);
+    const lines = toLines(content, this.options.nameless);
     const keys = new Set(lines.map((line) => line.key));
     for (const [key, row] of this.rows) {
       if (keys.has(key)) continue;
@@ -70,13 +70,13 @@ export class MessageList {
   private failure(outgoingId: string): HTMLElement {
     const retry = el('button', { type: 'button' }, 'Try again');
     const discard = el('button', { type: 'button' }, 'Delete');
-    retry.addEventListener('click', () => this.handlers.onRetry(outgoingId));
-    discard.addEventListener('click', () => this.handlers.onDiscard(outgoingId));
+    retry.addEventListener('click', () => this.options.onRetry(outgoingId));
+    discard.addEventListener('click', () => this.options.onDiscard(outgoingId));
     return el('div', { class: 'failed' }, 'Not sent', retry, discard);
   }
 }
 
-function toLines({ myId, messages, outgoing }: Content): Line[] {
+function toLines({ myId, messages, outgoing }: Content, nameless: string): Line[] {
   const stored = messages.map((message): Line => {
     const isMine = message.senderId === myId;
     return {
@@ -84,7 +84,7 @@ function toLines({ myId, messages, outgoing }: Content): Line[] {
       key: isMine && message.clientMessageId ? `mine:${message.clientMessageId}` : message.id,
       body: message.body,
       createdAt: message.createdAt,
-      sender: isMine ? null : message.senderName || 'Support',
+      sender: isMine ? null : message.senderName || nameless,
       status: isMine ? statusOf(message) : null,
     };
   });

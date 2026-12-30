@@ -1,8 +1,10 @@
 import { ChatApi } from './api';
 import { Connection, type ConnectionState } from './connection';
-import { MessageStore } from './messageStore';
+import { History } from './history';
 import { Others } from './others';
 import { Outbox, type Outgoing } from './outbox';
+import { notStoredYet, type MessageSource } from './source';
+import { Syncer } from './syncer';
 import { TokenSource, type GetToken } from './tokens';
 import { TypingSignal } from './typingSignal';
 import { loadUnsent, saveUnsent } from './unsent';
@@ -18,42 +20,33 @@ type Options = {
   onUserChanged: () => void;
 };
 
-const SYNC_RETRY_MS = 3000;
-
 /** One customer's chat with support. It knows nothing about the screen. */
-export class ChatSession {
+export class ChatSession implements MessageSource {
   state: ConnectionState = 'connecting';
   unread = 0;
-  hasOlder = false;
-  isLoaded = false;
-  isLoadingOlder = false;
   readonly others: Others;
 
   private readonly tokens: TokenSource;
   private readonly api: ChatApi;
   private readonly connection: Connection;
-  private readonly store = new MessageStore();
+  private readonly history: History;
+  private readonly syncer: Syncer;
   private readonly outbox: Outbox;
   private readonly typing: TypingSignal;
   private conversationId: string | null = null;
-  private oldestLoadedId: string | undefined;
-  /** We have everything up to this message. Set aside while offline, to load what came after. */
-  private caughtUpTo: string | null = null;
-  private isCaughtUp = false;
   /** Whether the person has the messages on screen. */
   private isWatching = false;
   private hasBeenOpened = false;
   private hasRestored = false;
-  private isSyncing = false;
-  private shouldSyncAgain = false;
-  private syncTimer?: ReturnType<typeof setTimeout>;
 
   constructor(private readonly options: Options) {
     const { serverUrl, getToken, onUserChanged } = options;
-    this.tokens = new TokenSource(getToken, onUserChanged);
+    this.tokens = new TokenSource({ getToken, onUserChanged, isFor: 'customers' });
     this.api = new ChatApi(serverUrl, this.tokens);
     this.connection = new Connection({ serverUrl, tokens: this.tokens, onState: (state) => this.setState(state) });
     this.others = new Others(() => this.changed());
+    this.history = new History(this.api, () => this.changed());
+    this.syncer = new Syncer({ work: () => this.sync(), onDone: () => this.synced(), isOnline: () => this.connection.isOnline });
     this.outbox = new Outbox({
       isOnline: () => this.connection.isOnline,
       deliver: (item) => this.deliver(item),
@@ -74,13 +67,23 @@ export class ChatSession {
   }
 
   get messages(): readonly Message[] {
-    return this.store.all;
+    return this.history.messages;
   }
 
-  /** Leaves out a message that is stored already, whose answer is still on its way. */
   get outgoing(): Outgoing[] {
-    const stored = new Set(this.store.all.filter((m) => m.senderId === this.myId).map((m) => m.clientMessageId));
-    return this.outbox.items.filter((item) => !stored.has(item.clientMessageId));
+    return notStoredYet(this.outbox.items, this.messages, this.myId);
+  }
+
+  get isLoaded(): boolean {
+    return this.history.isLoaded;
+  }
+
+  get hasOlder(): boolean {
+    return this.history.hasOlder;
+  }
+
+  get isLoadingOlder(): boolean {
+    return this.history.isLoadingOlder;
   }
 
   connect(): void {
@@ -88,7 +91,7 @@ export class ChatSession {
   }
 
   stop(): void {
-    clearTimeout(this.syncTimer);
+    this.syncer.stop();
     this.typing.stop();
     this.connection.stop();
     if (this.myId) saveUnsent(this.myId, []);
@@ -118,21 +121,11 @@ export class ChatSession {
     this.connect();
     if (this.hasBeenOpened) return void this.markRead();
     this.hasBeenOpened = true; // messages load on first opening, not on every page view
-    if (this.connection.isOnline) void this.sync();
+    if (this.connection.isOnline) void this.syncer.run();
   }
 
   async loadOlder(): Promise<void> {
-    if (!this.conversationId || this.isLoadingOlder) return;
-    this.isLoadingOlder = true;
-    this.changed();
-    try {
-      const page = await this.api.history(this.conversationId, this.oldestLoadedId);
-      this.addOlderPage(page);
-    } catch {
-      // The button stays, so the person can try again.
-    }
-    this.isLoadingOlder = false;
-    this.changed();
+    if (this.conversationId) await this.history.loadOlder(this.conversationId);
   }
 
   private changed(): void {
@@ -143,11 +136,9 @@ export class ChatSession {
     this.state = state;
     if (state === 'online') {
       this.restoreUnsent();
-      void this.sync();
+      void this.syncer.run();
     } else {
-      if (this.isCaughtUp) this.caughtUpTo = this.store.newestId;
-      this.isCaughtUp = false;
-      if (!this.isLoaded) this.store.clear(); // there may be a gap after these
+      this.history.disconnected();
       this.others.forget();
     }
     this.changed();
@@ -161,29 +152,22 @@ export class ChatSession {
 
   /** Brings everything up to date after connecting. Live events that come meanwhile are kept. */
   private async sync(): Promise<void> {
-    this.shouldSyncAgain = this.isSyncing;
-    if (this.isSyncing) return;
-    this.isSyncing = true;
-    clearTimeout(this.syncTimer);
     const shouldLoad = this.hasBeenOpened;
-    try {
-      const newest = await this.api.newestConversation();
-      this.conversationId ??= newest?.id ?? null;
-      if (newest?.id === this.conversationId) this.unread = newest?.unreadCount ?? 0;
-      if (this.conversationId) {
-        await this.join(this.conversationId);
-        if (shouldLoad) await this.loadMessages(this.conversationId);
-      }
-      this.isLoaded ||= shouldLoad;
-      this.isCaughtUp = this.connection.isOnline;
-      void this.markRead();
-    } catch {
-      if (this.connection.isOnline) this.syncTimer = setTimeout(() => void this.sync(), SYNC_RETRY_MS);
+    const newest = await this.api.newestConversation();
+    this.conversationId ??= newest?.id ?? null;
+    if (newest?.id === this.conversationId) this.unread = newest?.unreadCount ?? 0;
+    if (this.conversationId) {
+      await this.join(this.conversationId);
+      if (shouldLoad) await this.history.load(this.conversationId);
     }
-    this.isSyncing = false;
+    this.history.isLoaded ||= shouldLoad;
+    this.history.caughtUp(this.connection.isOnline);
+    void this.markRead();
+  }
+
+  private synced(): void {
     this.changed();
     void this.outbox.flush();
-    if (this.shouldSyncAgain) void this.sync();
   }
 
   private async join(conversationId: string): Promise<void> {
@@ -191,33 +175,15 @@ export class ChatSession {
     this.others.setPresence(presence);
   }
 
-  private async loadMessages(conversationId: string): Promise<void> {
-    for (let after = this.isLoaded ? this.caughtUpTo : null; after; ) {
-      const { messages, hasMore } = await this.api.missedSince(conversationId, after);
-      this.store.add(messages);
-      after = hasMore ? messages[messages.length - 1].id : null;
-    }
-    // Also when nothing was missed: the ticks on the newest messages may have changed.
-    const page = await this.api.history(conversationId);
-    if (this.isLoaded && this.oldestLoadedId) this.store.add(page.messages);
-    else this.addOlderPage(page);
-  }
-
-  private addOlderPage({ messages, hasMore }: { messages: Message[]; hasMore: boolean }): void {
-    this.store.add(messages);
-    this.oldestLoadedId = messages[0]?.id ?? this.oldestLoadedId;
-    this.hasOlder = hasMore;
-  }
-
   private listen(): void {
-    const { connection, store } = this;
+    const { connection, history } = this;
     connection.on('new-message', (message) => this.receive(message));
-    connection.on('message-delivered', ({ messageId, deliveredAt }) => this.update(() => store.tick(messageId, { deliveredAt })));
-    connection.on('message-read', ({ messageId, readAt }) => this.update(() => store.tick(messageId, { readAt })));
+    connection.on('message-delivered', ({ messageId, deliveredAt }) => this.update(() => history.tick(messageId, { deliveredAt })));
+    connection.on('message-read', ({ messageId, readAt }) => this.update(() => history.tick(messageId, { readAt })));
     connection.on('conversation-read', ({ conversationId, readBy, readAt }) => this.update(() => {
       if (conversationId !== this.conversationId) return;
       if (readBy === this.myId) this.unread = 0; // read in another tab
-      else if (this.myId) store.tickAllRead(this.myId, readAt);
+      else if (this.myId) history.tickAllRead(this.myId, readAt);
     }));
     connection.on('conversation-created', (conversation) => void this.adopt(conversation));
     connection.on('participant-joined', ({ conversation, userId }) => {
@@ -246,8 +212,7 @@ export class ChatSession {
   private receive(message: Message): void {
     this.conversationId ??= message.conversationId;
     if (message.conversationId !== this.conversationId) return;
-    const isNew = !this.store.has(message.id);
-    this.store.add([message]);
+    const isNew = this.history.receive(message);
     if (isNew && message.senderId !== this.myId) this.receiveFromOther(message);
     this.changed();
   }

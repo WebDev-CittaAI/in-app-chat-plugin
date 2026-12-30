@@ -2,6 +2,12 @@ import { ChatProblem } from './problem';
 
 export type GetToken = () => Promise<string | null | undefined>;
 type Held = { token: string; userId: string; renewAt: number };
+type Options = {
+  getToken: GetToken;
+  onUserChanged: () => void;
+  /** The widget is for customers and the inbox for staff. A mix-up is a mistake in the website. */
+  isFor: 'customers' | 'staff';
+};
 type Claims = { sub: string; role: string; iat: number; exp: number };
 
 const MS_PER_SECOND = 1000;
@@ -20,10 +26,7 @@ export class TokenSource {
   private held: Held | null = null;
   private request: Promise<Held> | null = null;
 
-  constructor(
-    private readonly getToken: GetToken,
-    private readonly onUserChanged: () => void,
-  ) {}
+  constructor(private readonly options: Options) {}
 
   /** The current token, or a new one if it is about to end. */
   async get(): Promise<string> {
@@ -47,13 +50,16 @@ export class TokenSource {
   }
 
   private async load(): Promise<Held> {
-    const token = await withTimeout(this.getToken());
+    const token = await withTimeout(this.options.getToken());
     if (!token) throw new ChatProblem('SIGNED_OUT', 'Nobody is signed in on the website');
     const { sub, role, iat, exp } = readClaims(token);
     const userId = sub.trim(); // as the server does
-    if (role !== 'member') throw new ChatProblem('BAD_SETUP', `The widget is for customers (role "member"), not "${role}"`);
+    if ((role === 'member') !== (this.options.isFor === 'customers')) {
+      const expected = this.options.isFor === 'customers' ? 'customers (role "member")' : 'staff (role "agent" or "admin")';
+      throw new ChatProblem('BAD_SETUP', `This is for ${expected}, not for role "${role}"`);
+    }
     if (this.userId !== null && this.userId !== userId) {
-      this.onUserChanged();
+      this.options.onUserChanged();
       throw new ChatProblem('USER_CHANGED', 'Somebody else is signed in now');
     }
     this.userId = userId;

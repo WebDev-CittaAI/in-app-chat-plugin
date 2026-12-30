@@ -5,7 +5,7 @@ import { icon } from './icons';
 const MAX_LENGTH = 4000;
 const ICON_SIZE = 17;
 
-type Handlers = { onSend: (body: string) => void; onTyping: () => void };
+type Handlers = { onSend: (body: string) => void; onTyping: (text: string) => void };
 
 /** Where the person writes. Enter sends, Shift + Enter starts a new line. */
 export class Composer {
@@ -27,13 +27,19 @@ export class Composer {
     });
     this.input.addEventListener('input', () => {
       this.fit();
-      if (this.input.value.trim()) handlers.onTyping();
+      handlers.onTyping(this.input.value);
     });
     this.fit();
   }
 
   focus(): void {
     this.input.focus({ preventScroll: true });
+  }
+
+  /** What was written before and not sent. */
+  fill(text: string): void {
+    this.input.value = text;
+    this.fit();
   }
 
   private send(): void {

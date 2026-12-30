@@ -1,6 +1,6 @@
 import { ChatProblem, toProblem } from './problem';
 import type { TokenSource } from './tokens';
-import type { Conversation, InboxItem, Message } from './wire';
+import type { Conversation, Filter, InboxItem, Message } from './wire';
 
 const HISTORY_PAGE = 50;
 const CATCH_UP_PAGE = 100;
@@ -8,7 +8,9 @@ const ANSWER_WITHIN_MS = 15_000;
 const UNAUTHORIZED = 401;
 /** The same for every tab, so two tabs that start at once end up in one conversation. */
 const CONVERSATION_KEY = 'widget-support';
+const INBOX_PAGE = 30;
 
+export type InboxPage = { items: InboxItem[]; nextCursor: string | null };
 export type Page = { messages: Message[]; hasMore: boolean };
 type Reply<T, M = unknown> = { data: T; meta: M };
 
@@ -26,6 +28,24 @@ export class ChatApi {
 
   async startConversation(): Promise<Conversation> {
     return (await this.call<Conversation>('POST', '', { clientConversationId: CONVERSATION_KEY })).data;
+  }
+
+  /** For staff: one page of the inbox, newest activity first. */
+  async inbox(filter: Filter, cursor: string | null = null): Promise<InboxPage> {
+    const query = new URLSearchParams({ limit: String(INBOX_PAGE) });
+    if (filter !== 'all') query.set('filter', filter);
+    if (cursor) query.set('cursor', cursor);
+    const { data, meta } = await this.call<InboxItem[], { nextCursor: string | null }>('GET', `?${query}`);
+    return { items: data, nextCursor: meta.nextCursor };
+  }
+
+  async conversation(id: string): Promise<InboxItem> {
+    return (await this.call<InboxItem>('GET', `/${id}`)).data;
+  }
+
+  /** For staff: take part, which is needed to reply. */
+  async takePart(conversationId: string): Promise<Conversation> {
+    return (await this.call<Conversation>('POST', `/${conversationId}/participants`)).data;
   }
 
   /** The newest page, or the one before a message. */
