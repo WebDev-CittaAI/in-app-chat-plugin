@@ -8,7 +8,7 @@ const listen = (server: net.Server): Promise<number> =>
 /** Styles a careless or hostile website might have. None of it may reach the widget. */
 const LOUD_STYLES = `
   * { font-size: 40px !important; color: red !important; letter-spacing: 9px; direction: rtl; }
-  in-app-chat, div, button, ol, li { display: none !important; position: static !important; opacity: 0.1 !important; }`;
+  in-app-chat, in-app-chat-inbox, div, button, ol, li { display: none !important; position: static !important; opacity: 0.1 !important; }`;
 
 /**
  * A client website of its own: another address than the chat server, its own sign-in, and strict
@@ -17,25 +17,35 @@ const LOUD_STYLES = `
 export class Website {
   /** Who is signed in here. Null for nobody. */
   user: WebsiteUser | null = null;
+  /** Who is signed in on the page for support staff. */
+  agent: WebsiteUser | null = null;
   tokensGiven = 0;
   /** Extra attributes for the script tag. */
   attributes = '';
   sign = signChatToken;
   private port = 0;
   private readonly server = http.createServer((req, res) => {
-    if (req.method === 'POST') return this.answerToken(res);
+    if (req.method === 'POST') return this.answerToken(res, req.url === '/agent-chat-token' ? this.agent : this.user);
     const { host } = new URL(this.chatUrl);
     const rules = `default-src 'none'; style-src 'nonce-page'; script-src ${this.chatUrl}; connect-src 'self' ${this.chatUrl} ws://${host}`;
     res.writeHead(200, { 'Content-Type': 'text/html', 'Content-Security-Policy': rules });
     res.end(`<!doctype html><title>Shop</title><meta name="viewport" content="width=device-width">
       <style nonce="page">${LOUD_STYLES}</style><h1>Shop</h1><input id="search">
-      <script src="${this.chatUrl}/widget.js" data-token-url="/chat-token" ${this.attributes} async></script>`);
+      ${req.url === '/staff' ? this.inboxTag : this.widgetTag}<footer>End</footer>`);
   });
 
   constructor(
     private readonly chatUrl: string,
     public key: SiteKey,
   ) {}
+
+  private get widgetTag(): string {
+    return `<script src="${this.chatUrl}/widget.js" data-token-url="/chat-token" ${this.attributes} async></script>`;
+  }
+
+  private get inboxTag(): string {
+    return `<script src="${this.chatUrl}/inbox.js" data-token-url="/agent-chat-token" data-height="500px"></script>`;
+  }
 
   get url(): string {
     return `http://localhost:${this.port}`;
@@ -51,11 +61,11 @@ export class Website {
     this.server.closeAllConnections();
   }
 
-  private answerToken(res: http.ServerResponse): void {
-    if (!this.user) return void res.writeHead(401).end();
+  private answerToken(res: http.ServerResponse, user: WebsiteUser | null): void {
+    if (!user) return void res.writeHead(401).end();
     this.tokensGiven += 1;
     res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ token: this.sign(this.user, this.key) }));
+    res.end(JSON.stringify({ token: this.sign(user, this.key) }));
   }
 }
 

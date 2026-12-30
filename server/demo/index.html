@@ -5,170 +5,20 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>In-App Chat demo</title>
 <style>
-  :root { --ink: #1c2430; --muted: #5d6878; --line: #d9dee6; --page: #f3f5f8; --mine: #1f5fbf; }
   * { box-sizing: border-box; }
-  body { margin: 0; padding: 24px 24px 110px; background: var(--page); color: var(--ink); font: 15px/1.45 system-ui, sans-serif; }
+  body { margin: 0 auto; padding: 24px 24px 110px; max-width: 1100px; background: #f3f5f8; color: #1c2430; font: 15px/1.45 system-ui, sans-serif; }
   h1 { margin: 0 0 4px; font-size: 22px; }
-  .intro { margin: 0 0 20px; color: var(--muted); max-width: 70ch; }
-  main { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); max-width: 820px; }
-  section { display: flex; flex-direction: column; height: 460px; background: #fff; border: 1px solid var(--line); border-radius: 10px; }
-  header { padding: 12px 14px; border-bottom: 1px solid var(--line); }
-  h2 { margin: 0; font-size: 16px; }
-  .status { color: var(--muted); font-size: 13px; }
-  ol { flex: 1; margin: 0; padding: 14px; overflow-y: auto; list-style: none; display: flex; flex-direction: column; gap: 8px; }
-  li { max-width: 85%; padding: 7px 11px; border-radius: 10px; background: #e9edf3; align-self: flex-start; overflow-wrap: anywhere; white-space: pre-wrap; }
-  li.mine { align-self: flex-end; background: var(--mine); color: #fff; }
-  li small { display: block; font-size: 12px; opacity: .85; }
-  .typing { min-height: 22px; padding: 0 14px; color: var(--muted); font-size: 13px; }
-  form { display: flex; gap: 8px; padding: 12px; border-top: 1px solid var(--line); }
-  input { flex: 1; min-width: 0; padding: 8px 10px; border: 1px solid #8590a0; border-radius: 6px; font: inherit; }
-  button { padding: 8px 14px; border: 0; border-radius: 6px; background: var(--mine); color: #fff; font: inherit; cursor: pointer; }
-  :focus-visible { outline: 3px solid #f0a020; outline-offset: 1px; }
+  p { margin: 0 0 20px; color: #5d6878; max-width: 75ch; }
 </style>
 </head>
 <body>
 <h1>Demo Shop</h1>
-<p class="intro">You are Asha, a customer who is signed in here. Open the chat in the corner and write something: it reaches Ravi, who works for this shop. The other person works for another website. They have the same user id as Ravi and try to open Asha's chat, and the server refuses.</p>
-<main id="people"></main>
+<p>You are two people here. As <b>Asha</b>, a customer, open the chat in the corner and write something. As <b>Ravi</b>, who works for this shop, answer in the inbox below. The inbox of <a href="/demo/clinic" target="_blank">another website</a> stays empty, although the person there has the same user id as Ravi.</p>
 
-<template id="person">
-  <section>
-    <header><h2></h2><div class="status" role="status">Connecting…</div></header>
-    <ol aria-live="polite"></ol>
-    <div class="typing"></div>
-    <form><input aria-label="Message" placeholder="Type a message" maxlength="4000" autocomplete="off"><button>Send</button></form>
-  </section>
-</template>
+<!-- This one line is the inbox. A real website has it on a page only its support staff can open. -->
+<script src="/inbox.js" data-token-url="/demo/tokens/ravi" data-height="560px"></script>
 
-<!-- This one line is all a website needs on its pages. -->
+<!-- This one line is the chat for customers. -->
 <script src="/widget.js" data-token-url="/demo/tokens/asha" data-title="Demo Shop" async></script>
-
-<!-- The rest stands in for the agent inbox, which is step 4. -->
-<script src="/socket.io/socket.io.js"></script>
-<script>
-const NEW_TOKEN_EVERY_MS = 9 * 60_000; // the tokens last 10 minutes
-const TYPING_PAUSE_MS = 1500;
-
-const getToken = async (person) => (await (await fetch(`/demo/tokens/${person}`, { method: 'POST' })).json()).token;
-
-class Agent {
-  constructor(title, { name, userId }) {
-    this.name = name;
-    this.userId = userId;
-    const panel = document.getElementById('person').content.cloneNode(true).firstElementChild;
-    const find = (selector) => panel.querySelector(selector);
-    this.status = find('.status'); this.list = find('ol'); this.typing = find('.typing');
-    this.input = find('input');
-    this.messages = new Map();
-    find('h2').textContent = title;
-    find('form').addEventListener('submit', (event) => { event.preventDefault(); this.sendTyped(); });
-    this.input.addEventListener('input', () => this.showTyping());
-    document.getElementById('people').append(panel);
-  }
-
-  async connect() {
-    await this.newToken();
-    this.socket = io({ auth: (send) => send({ token: this.token }) });
-    this.socket.on('new-message', (message) => { this.show(message); this.socket.emit('message-read', { messageId: message.id }); });
-    this.socket.on('message-delivered', (e) => this.update(e.messageId, e));
-    this.socket.on('message-read', (e) => this.update(e.messageId, e));
-    this.socket.on('conversation-read', (e) => this.messages.forEach((_, id) => this.update(id, { readAt: e.readAt })));
-    this.socket.on('user-typing', (e) => { this.typing.textContent = e.isTyping ? 'Typing…' : ''; });
-    this.socket.on('user-presence', (e) => this.showPresence(e));
-    this.socket.on('disconnect', () => { this.status.textContent = 'Disconnected'; });
-    await new Promise((resolve) => this.socket.once('connect', resolve));
-    this.socket.on('connect', () => this.conversationId && this.open(this.conversationId));
-    this.status.textContent = 'Waiting for a customer';
-  }
-
-  /** Get a new token before the old one runs out, and keep the same connection. */
-  async newToken() {
-    this.token = await getToken(this.name);
-    this.socket?.emit('refresh-token', { token: this.token });
-    setTimeout(() => this.newToken(), NEW_TOKEN_EVERY_MS);
-  }
-
-  async api(method, path) {
-    const response = await fetch(`/v1/conversations${path}`, { method, headers: { Authorization: `Bearer ${this.token}` } });
-    return response.json();
-  }
-
-  /** Opens the conversation live, then loads what is missing. The same steps work after a reconnect. */
-  async open(conversationId) {
-    this.conversationId = conversationId;
-    await this.api('POST', `/${conversationId}/participants`);
-    const reply = await this.socket.emitWithAck('join-conversation', { conversationId });
-    if (reply.error) { this.status.textContent = `Refused: ${reply.error.message}`; return; }
-    if (reply.data.presence[0]) this.showPresence(reply.data.presence[0]);
-    const { data } = await this.api('GET', `/${conversationId}/messages`);
-    data.forEach((message) => this.show(message));
-    await this.api('PUT', `/${conversationId}/read`);
-  }
-
-  showPresence({ online }) { this.status.textContent = `Asha is ${online ? 'online' : 'offline'}`; }
-
-  async sendTyped() {
-    const body = this.input.value.trim();
-    if (!body || !this.conversationId) return;
-    const payload = { conversationId: this.conversationId, body, clientMessageId: crypto.randomUUID() };
-    const reply = await this.socket.emitWithAck('send-message', payload);
-    if (reply.error) { this.note(`Not sent: ${reply.error.message}`); return; }
-    this.input.value = '';
-    this.stopTyping();
-    this.show(reply.data.message);
-  }
-
-  showTyping() {
-    if (!this.conversationId) return;
-    this.socket.emit('typing', { conversationId: this.conversationId, isTyping: true });
-    clearTimeout(this.typingTimer);
-    this.typingTimer = setTimeout(() => this.stopTyping(), TYPING_PAUSE_MS);
-  }
-
-  stopTyping() {
-    clearTimeout(this.typingTimer);
-    this.socket.emit('typing', { conversationId: this.conversationId, isTyping: false });
-  }
-
-  show(message) {
-    if (this.messages.has(message.id)) return this.update(message.id, message);
-    const isMine = message.senderId === this.userId;
-    const item = document.createElement('li');
-    item.className = isMine ? 'mine' : '';
-    const tick = document.createElement('small');
-    item.append(message.body, tick); // added as text, never as HTML
-    this.messages.set(message.id, { message, tick, isMine });
-    this.list.append(item);
-    this.update(message.id, {});
-  }
-
-  update(id, changes) {
-    const entry = this.messages.get(id);
-    if (!entry) return;
-    Object.assign(entry.message, changes);
-    const { readAt, deliveredAt } = entry.message;
-    entry.tick.textContent = entry.isMine ? (readAt ? 'Read' : deliveredAt ? 'Delivered' : 'Sent') : entry.message.senderName;
-    this.list.scrollTop = this.list.scrollHeight;
-  }
-
-  note(text) {
-    const item = document.createElement('li');
-    item.textContent = text;
-    this.list.append(item);
-    this.list.scrollTop = this.list.scrollHeight;
-  }
-}
-
-const ravi = new Agent('Ravi, agent of Demo Shop', { name: 'ravi', userId: 'ravi' });
-const outsider = new Agent('Agent of Demo Clinic (another website)', { name: 'outsider', userId: 'ravi' });
-
-(async () => {
-  await Promise.all([ravi.connect(), outsider.connect()]);
-  const openBoth = async (conversationId) => { await ravi.open(conversationId); await outsider.open(conversationId); };
-  ravi.socket.on('conversation-created', (conversation) => openBoth(conversation.id));
-  const { data: conversations } = await ravi.api('GET', '');
-  if (conversations[0]) await openBoth(conversations[0].id);
-})();
-</script>
 </body>
 </html>
