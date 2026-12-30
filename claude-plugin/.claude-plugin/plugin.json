@@ -1,0 +1,6 @@
+{
+  "name": "in-app-chat",
+  "version": "1.0.0",
+  "description": "Installs our tested support chat in a website's own backend, step by step",
+  "author": { "name": "WebDev CittaAI" }
+}

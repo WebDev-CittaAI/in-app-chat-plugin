@@ -1,0 +1,12 @@
+{
+  "name": "in-app-chat-plugin",
+  "owner": { "name": "WebDev CittaAI" },
+  "metadata": { "description": "Adds our support chat to a website" },
+  "plugins": [
+    {
+      "name": "in-app-chat",
+      "source": "./claude-plugin",
+      "description": "Installs our tested support chat in a website's own backend, step by step"
+    }
+  ]
+}
