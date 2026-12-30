@@ -68,6 +68,12 @@ Commands in `widget/`: `npm run build` · `npm test` · `npm run test:coverage` 
 8. Live events can be faster than answers that are on their way. Nobody ever leaves a conversation, so
    `latestPeople` keeps the longer list.
 
+## The Claude skill
+
+`claude-plugin/skills/add-in-app-chat/SKILL.md` adds the chat to a website, and `.claude-plugin/marketplace.json`
+makes it installable. It takes all technical steps from SETUP.md, so keep that file right and complete. When the
+skill changes, raise `version` in `claude-plugin/.claude-plugin/plugin.json`, or nobody gets the update.
+
 ## Good to know
 
 - User ids must be unique within a site across all roles. If a site has a customer "5" and an agent

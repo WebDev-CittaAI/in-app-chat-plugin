@@ -14,7 +14,14 @@ Inside the code a website is a **site**, and sites never see each other's data.
 The chat box for customers, the inbox for support agents, and the server behind them. Live messages, unread
 counts and "Read" ticks work, and messages survive a lost connection.
 
-**To use the chat in your project, follow [SETUP.md](SETUP.md).**
+**To use the chat in your project, let Claude add it.** Install the skill once:
+
+```bash
+claude plugin install in-app-chat --marketplace WebDev-CittaAI/in-app-chat-plugin
+```
+
+Then open your website's project in Claude Code and type `/in-app-chat:add-in-app-chat`. [SETUP.md](SETUP.md)
+has the details, a prompt that works without the skill, and the steps for doing it by hand.
 
 | Step | What | Status |
 |---|---|---|
@@ -24,6 +31,7 @@ counts and "Read" ticks work, and messages survive a lost connection.
 | 4 | Inbox for support agents | Built |
 | 5 | Setup guide and demo site | Built |
 | 6 | `addChat`: install it inside a website's own backend | Built |
+| 6 | Claude skill that adds the chat to a website | Built |
 | 7 | Calls, file sharing, several servers | Later |
 
 ## Try it
