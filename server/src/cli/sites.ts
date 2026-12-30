@@ -3,7 +3,7 @@ import { loadToolConfig } from '../config/env';
 import { connectDatabase, disconnectDatabase } from '../data/database';
 import { helpText, runSiteCommand } from './siteCommands';
 
-/** Manages sites and keys until there is an admin page. Works while the server is running. */
+/** Manages sites and keys. Works while the server is running. */
 async function main(args: string[]): Promise<void> {
   if (args.length === 0 || args[0] === 'help') return console.log(helpText());
   const { mongoUrl, ...settings } = loadToolConfig();
