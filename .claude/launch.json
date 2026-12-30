@@ -1,0 +1,6 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    { "name": "chat-demo", "runtimeExecutable": "npm", "runtimeArgs": ["--prefix", "server", "run", "demo"], "port": 4100 }
+  ]
+}

@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>In-App Chat demo</title>
+<style>
+  :root { --ink: #1c2430; --muted: #5d6878; --line: #d9dee6; --page: #f3f5f8; --mine: #1f5fbf; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 24px; background: var(--page); color: var(--ink); font: 15px/1.45 system-ui, sans-serif; }
+  h1 { margin: 0 0 4px; font-size: 22px; }
+  .intro { margin: 0 0 20px; color: var(--muted); max-width: 70ch; }
+  main { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); }
+  section { display: flex; flex-direction: column; height: 460px; background: #fff; border: 1px solid var(--line); border-radius: 10px; }
+  header { padding: 12px 14px; border-bottom: 1px solid var(--line); }
+  h2 { margin: 0; font-size: 16px; }
+  .status { color: var(--muted); font-size: 13px; }
+  ol { flex: 1; margin: 0; padding: 14px; overflow-y: auto; list-style: none; display: flex; flex-direction: column; gap: 8px; }
+  li { max-width: 85%; padding: 7px 11px; border-radius: 10px; background: #e9edf3; align-self: flex-start; overflow-wrap: anywhere; }
+  li.mine { align-self: flex-end; background: var(--mine); color: #fff; }
+  li small { display: block; font-size: 12px; opacity: .85; }
+  .typing { min-height: 22px; padding: 0 14px; color: var(--muted); font-size: 13px; }
+  form { display: flex; gap: 8px; padding: 12px; border-top: 1px solid var(--line); }
+  input { flex: 1; min-width: 0; padding: 8px 10px; border: 1px solid #8590a0; border-radius: 6px; font: inherit; }
+  button { padding: 8px 14px; border: 0; border-radius: 6px; background: var(--mine); color: #fff; font: inherit; cursor: pointer; }
+  :focus-visible { outline: 3px solid #f0a020; outline-offset: 1px; }
+</style>
+</head>
+<body>
+<h1>In-App Chat demo</h1>
+<p class="intro">Asha and Ravi are on the same website, so they can chat. The third person is on another website. They have the same user id as Ravi and try to use Asha's conversation, and the server refuses.</p>
+<main id="people"></main>
+
+<template id="person">
+  <section>
+    <header><h2></h2><div class="status" role="status">Connecting…</div></header>
+    <ol aria-live="polite"></ol>
+    <div class="typing"></div>
+    <form><input aria-label="Message" placeholder="Type a message" maxlength="4000" autocomplete="off"><button>Send</button></form>
+  </section>
+</template>
+
+<script src="/socket.io/socket.io.js"></script>
+<script>
+const REFRESH_EARLY_MS = 60_000;
+const TYPING_PAUSE_MS = 1500;
+
+const getToken = async (user) => {
+  const response = await fetch('/dev/tokens', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(user),
+  });
+  return (await response.json()).data;
+};
+
+class Person {
+  constructor(title, user) {
+    this.user = user;
+    const panel = document.getElementById('person').content.cloneNode(true).firstElementChild;
+    const find = (selector) => panel.querySelector(selector);
+    this.status = find('.status'); this.list = find('ol'); this.typing = find('.typing');
+    this.input = find('input');
+    this.messages = new Map();
+    find('h2').textContent = title;
+    find('form').addEventListener('submit', (event) => { event.preventDefault(); this.sendTyped(); });
+    this.input.addEventListener('input', () => this.showTyping());
+    document.getElementById('people').append(panel);
+  }
+
+  async connect() {
+    await this.newToken();
+    this.socket = io({ auth: (send) => send({ token: this.token }) });
+    this.socket.on('new-message', (message) => { this.show(message); this.socket.emit('message-read', { messageId: message.id }); });
+    this.socket.on('message-delivered', (e) => this.update(e.messageId, e));
+    this.socket.on('message-read', (e) => this.update(e.messageId, e));
+    this.socket.on('user-typing', (e) => { this.typing.textContent = e.isTyping ? 'Typing…' : ''; });
+    this.socket.on('user-presence', (e) => this.showPresence(e));
+    this.socket.on('connect_error', (e) => { this.status.textContent = `Could not connect: ${e.message}`; });
+    this.socket.on('disconnect', () => { this.status.textContent = 'Disconnected'; });
+    await new Promise((resolve) => this.socket.once('connect', resolve));
+    this.socket.on('connect', () => this.conversationId && this.open(this.conversationId));
+  }
+
+  /** Dev tokens last 15 minutes. Get a new one before that, on the same connection. */
+  async newToken() {
+    const { token, expiresInSeconds } = await getToken(this.user);
+    this.token = token;
+    this.socket?.emit('refresh-token', { token });
+    setTimeout(() => this.newToken(), expiresInSeconds * 1000 - REFRESH_EARLY_MS);
+  }
+
+  async api(method, path) {
+    const response = await fetch(`/v1/conversations${path}`, { method, headers: { Authorization: `Bearer ${this.token}` } });
+    return response.json();
+  }
+
+  /** Opens the conversation live, then loads what is missing. The same steps work after a reconnect. */
+  async open(conversationId) {
+    this.conversationId = conversationId;
+    const reply = await this.socket.emitWithAck('join-conversation', { conversationId });
+    if (reply.error) { this.status.textContent = `Refused: ${reply.error.message}`; return; }
+    if (reply.data.presence[0]) this.showPresence(reply.data.presence[0]);
+    else this.status.textContent = 'Connected';
+    const { data } = await this.api('GET', `/${conversationId}/messages`);
+    data.forEach((message) => this.show(message));
+  }
+
+  showPresence({ online }) { this.status.textContent = `The other person is ${online ? 'online' : 'offline'}`; }
+
+  async sendTyped() {
+    const body = this.input.value.trim();
+    if (!body) return;
+    const payload = { conversationId: this.conversationId, body, clientMessageId: crypto.randomUUID() };
+    const reply = await this.socket.emitWithAck('send-message', payload);
+    if (reply.error) { this.note(`Not sent: ${reply.error.message}`); return; }
+    this.input.value = '';
+    this.stopTyping();
+    this.show(reply.data.message);
+  }
+
+  showTyping() {
+    this.socket.emit('typing', { conversationId: this.conversationId, isTyping: true });
+    clearTimeout(this.typingTimer);
+    this.typingTimer = setTimeout(() => this.stopTyping(), TYPING_PAUSE_MS);
+  }
+
+  stopTyping() {
+    clearTimeout(this.typingTimer);
+    this.socket.emit('typing', { conversationId: this.conversationId, isTyping: false });
+  }
+
+  show(message) {
+    if (this.messages.has(message.id)) return this.update(message.id, message);
+    const isMine = message.senderId === this.user.userId;
+    const item = document.createElement('li');
+    item.className = isMine ? 'mine' : '';
+    const tick = document.createElement('small');
+    item.append(message.body, tick); // added as text, never as HTML
+    this.messages.set(message.id, { message, tick, isMine });
+    this.list.append(item);
+    this.update(message.id, {});
+  }
+
+  update(id, changes) {
+    const entry = this.messages.get(id);
+    if (!entry) return;
+    Object.assign(entry.message, changes);
+    const { readAt, deliveredAt } = entry.message;
+    entry.tick.textContent = entry.isMine ? (readAt ? 'Read' : deliveredAt ? 'Delivered' : 'Sent') : entry.message.senderName;
+    this.list.scrollTop = this.list.scrollHeight;
+  }
+
+  note(text) {
+    const item = document.createElement('li');
+    item.textContent = text;
+    this.list.append(item);
+    this.list.scrollTop = this.list.scrollHeight;
+  }
+}
+
+const asha = new Person('Asha, customer of Demo Shop', { site: 'demo-shop', userId: 'asha', role: 'member', name: 'Asha' });
+const ravi = new Person('Ravi, agent of Demo Shop', { site: 'demo-shop', userId: 'ravi', role: 'agent', name: 'Ravi' });
+const outsider = new Person('Agent of Demo Clinic (another website)', { site: 'demo-clinic', userId: 'ravi', role: 'agent', name: 'Outsider' });
+
+(async () => {
+  await Promise.all([asha, ravi, outsider].map((person) => person.connect()));
+  const { data: conversations } = await asha.api('GET', '');
+  const conversation = conversations[0] ?? (await asha.api('POST', '')).data;
+  await ravi.api('POST', `/${conversation.id}/participants`);
+  for (const person of [asha, ravi, outsider]) await person.open(conversation.id);
+})();
+</script>
+</body>
+</html>
