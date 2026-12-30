@@ -1,0 +1,10 @@
+node_modules/
+dist/
+coverage/
+*.log
+.DS_Store
+
+# Secrets: only the example file is ever committed
+.env
+.env.*
+!.env.example
